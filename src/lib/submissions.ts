@@ -190,7 +190,7 @@ export async function putOnSale(opts: PublishInput) {
   return db.$transaction(async (tx) => {
     const book = await tx.book.findUnique({ where: { id: opts.bookId }, include: { _count: { select: { chapters: true } } } });
     if (!book || book.editorId !== opts.editorProfileId) throw new DomainError("FORBIDDEN", "Not your book");
-    if (book.status !== "ACCEPTED" && book.status !== "UNLISTED") throw new DomainError("INVALID", `Cannot publish a ${book.status} book`);
+    if (book.status !== "ACCEPTED" && book.status !== "UNLISTED" && book.status !== "ON_SALE") throw new DomainError("INVALID", `Cannot publish a ${book.status} book`);
     if (book._count.chapters === 0) throw new DomainError("INVALID", "Book has no chapters");
 
     const pen = await tx.penName.findUnique({ where: { id: opts.penNameId }, include: { author: true } });

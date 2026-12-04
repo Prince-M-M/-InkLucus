@@ -1,6 +1,7 @@
 "use client";
 import { useActionState, useEffect, useRef, startTransition } from "react";
 import type { FormState } from "@/lib/form";
+import { btnCls } from "./ui";
 
 /**
  * Form bound to a server action. Unlike a plain `<form action>`, fields keep what the user typed
@@ -41,7 +42,7 @@ export function ActionForm({
       className={className}
     >
       {children}
-      <button disabled={pending} className="rounded-md bg-stone-900 px-4 py-2 text-white disabled:opacity-50 dark:bg-stone-100 dark:text-stone-900">
+      <button disabled={pending} className={btnCls}>
         {pending ? "…" : submitLabel}
       </button>
       {state?.error && <p className="text-sm text-red-600" role="alert">{state.error}</p>}

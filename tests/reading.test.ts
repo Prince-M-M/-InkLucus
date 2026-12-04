@@ -170,3 +170,19 @@ describe("editions and recommendations", () => {
     expect(recs).not.toContain(wrongGenre.book.code);
   });
 });
+
+import { updateBookDetails } from "@/lib/media";
+import { putOnSale } from "@/lib/submissions";
+import { GENRES, LANGUAGES } from "@/lib/catalog";
+describe("editing published books", () => {
+  it("the book's editor can rename and reprice an on-sale book; others can't", async () => {
+    const { book, editorUser, editor, pen } = await makeBook({ chapters: 6 });
+    const allowed = { genres: GENRES, languages: Object.keys(LANGUAGES) };
+    const d = { title: "Sweet Gambit", synopsis: "A long enough synopsis for the test.", genres: ["Drama"], ageRating: "TEEN_13", language: "en" };
+    await expect(updateBookDetails(await makeUser("EDITOR"), book.id, d, allowed)).rejects.toThrow(/Not your book/);
+    await expect(updateBookDetails(editorUser, book.id, { ...d, genres: ["Cooking"] }, allowed)).rejects.toThrow(/genres/);
+    await updateBookDetails(editorUser, book.id, d, allowed);
+    await putOnSale({ bookId: book.id, editorProfileId: editor.id, penNameId: pen.id, lockChapter: 2, wholeBookPriceCents: 250, royaltyPercent: 45, contractSignedAt: new Date() });
+    expect(await db.book.findUniqueOrThrow({ where: { id: book.id } })).toMatchObject({ title: "Sweet Gambit", ageRating: "TEEN_13", lockChapter: 2, wholeBookPriceCents: 250, status: "ON_SALE" });
+  });
+});

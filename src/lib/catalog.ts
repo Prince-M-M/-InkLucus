@@ -8,7 +8,7 @@ export const bookCardSelect = {
 } satisfies Prisma.BookSelect;
 
 export const LANGUAGES: Record<string, string> = { en: "English", sn: "Shona", nd: "Ndebele" };
-export const GENRES = ["Fantasy", "Romance", "Action", "Thriller", "Mystery", "Sci-Fi", "Horror", "Drama"];
+export const GENRES = ["Fantasy", "Romance", "Thriller", "Mystery", "Drama", "Poetry", "Action", "Sci-Fi", "Horror"];
 
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
@@ -48,4 +48,47 @@ export function searchBooks(f: { q?: string; genre?: string; language?: string }
     take: 60,
     select: bookCardSelect,
   });
+}
+
+/** Most-read on-sale books (by number of readers). Used when no curated list is approved. */
+export async function popularBooks(take = 12) {
+  const rows = await db.readingProgress.groupBy({ by: ["bookId"], where: { book: { status: "ON_SALE" } }, _count: { _all: true }, orderBy: { _count: { bookId: "desc" } }, take });
+  const books = await db.book.findMany({ where: { id: { in: rows.map((r) => r.bookId) } }, select: bookCardSelect });
+  return rows.flatMap((r) => books.filter((b) => b.id === r.bookId));
+}
+
+/** Best-selling on-sale books (by copies sold in the last 90 days). */
+export async function bestSellingBooks(take = 12) {
+  const since = new Date(Date.now() - 90 * 86_400_000);
+  const rows = await db.purchase.groupBy({ by: ["bookId"], where: { createdAt: { gte: since }, book: { status: "ON_SALE" } }, _count: { _all: true }, orderBy: { _count: { bookId: "desc" } }, take });
+  const books = await db.book.findMany({ where: { id: { in: rows.map((r) => r.bookId) } }, select: bookCardSelect });
+  return rows.flatMap((r) => books.filter((b) => b.id === r.bookId));
+}
+
+/** Featured books for one language: admin-approved picks first, otherwise the newest in that language. */
+export async function featuredInLanguage(language: string, take = 12) {
+  const curated = await homepageList("FEATURED_LANGUAGE", language);
+  if (curated.length) return curated;
+  return db.book.findMany({ where: { status: "ON_SALE", language }, orderBy: { publishedAt: "desc" }, take, select: bookCardSelect });
+}
+
+/** Languages that have at least one on-sale book, in LANGUAGES order. */
+export async function activeLanguages() {
+  const rows = await db.book.groupBy({ by: ["language"], where: { status: "ON_SALE" }, _count: { _all: true } });
+  const present = new Map(rows.map((r) => [r.language, r._count._all]));
+  return Object.keys(LANGUAGES).filter((l) => present.has(l)).map((l) => ({ code: l, name: LANGUAGES[l], count: present.get(l)! }));
+}
+
+/** Book counts per genre, for the genre tiles. */
+export async function genreCounts() {
+  const books = await db.book.findMany({ where: { status: "ON_SALE" }, select: { genres: true } });
+  const m = new Map<string, number>();
+  for (const b of books) for (const g of b.genres) m.set(g, (m.get(g) ?? 0) + 1);
+  return GENRES.map((g) => ({ genre: g, count: m.get(g) ?? 0 }));
+}
+
+/** Rating summaries for a set of books. */
+export async function ratingsFor(bookIds: string[]) {
+  const rows = await db.review.groupBy({ by: ["bookId"], where: { bookId: { in: bookIds } }, _avg: { rating: true }, _count: { _all: true } });
+  return new Map(rows.map((r) => [r.bookId, { avg: r._avg.rating ?? 0, count: r._count._all }]));
 }

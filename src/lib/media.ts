@@ -11,6 +11,26 @@ async function managedBook(actor: Manager, bookId: string) {
   return book;
 }
 
+const AGE_RATINGS = ["ALL", "TEEN_13", "MATURE_16", "ADULT_18"] as const;
+
+/** Editors correct a book's public details (title, synopsis, genres, age rating, language). */
+export async function updateBookDetails(
+  actor: Manager,
+  bookId: string,
+  d: { title: string; synopsis: string; genres: string[]; ageRating: string; language: string },
+  allowed: { genres: readonly string[]; languages: readonly string[] },
+) {
+  await managedBook(actor, bookId);
+  const title = d.title.trim();
+  const synopsis = d.synopsis.trim();
+  if (!title || title.length > 150) throw new DomainError("INVALID", "Title must be 1–150 characters");
+  if (synopsis.length < 20 || synopsis.length > 3000) throw new DomainError("INVALID", "Synopsis must be 20–3000 characters");
+  if (d.genres.length < 1 || d.genres.length > 3 || d.genres.some((g) => !allowed.genres.includes(g))) throw new DomainError("INVALID", "Pick 1–3 genres");
+  if (!AGE_RATINGS.includes(d.ageRating as (typeof AGE_RATINGS)[number])) throw new DomainError("INVALID", "Choose an age rating");
+  if (!allowed.languages.includes(d.language)) throw new DomainError("INVALID", "Choose a language");
+  return db.book.update({ where: { id: bookId }, data: { title, synopsis, genres: d.genres, ageRating: d.ageRating as (typeof AGE_RATINGS)[number], language: d.language } });
+}
+
 export function validMediaUrl(url: string): boolean {
   try {
     const u = new URL(url);

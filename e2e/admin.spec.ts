@@ -60,6 +60,7 @@ test("admin creates staff, approves homepage books, manages community links, see
   await toast(admin, "Staff account created.");
   const staff = await browser.newPage();
   await login(staff, staffEmail, "temporary-pass-1");
+  await staff.getByLabel("Account menu").click();
   await expect(staff.getByRole("link", { name: "Accounting", exact: true })).toBeVisible();
 
   await admin.goto("/admin?tab=homepage");

@@ -4,6 +4,8 @@
  */
 import { PrismaClient, type Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import path from "node:path";
+import { importBooks, loadBookFiles } from "../src/lib/import-books";
 
 const db = new PrismaClient();
 const DAY = 86_400_000;
@@ -98,6 +100,8 @@ async function main() {
       { audience: "AUTHOR", platform: "facebook", label: "Authors' Facebook group", url: "https://facebook.com" },
     ] });
   }
+  // The real catalogue in content/books, published under the demo author.
+  await importBooks(await loadBookFiles(path.join(__dirname, "..", "content", "books")), { authorEmail: "author@example.com", editorEmail: "editor@example.com" });
   console.log("Seeded. Log in as reader@example.com / password123 (also author@, editor@, admin@, accounts@, teen@)");
 }
 

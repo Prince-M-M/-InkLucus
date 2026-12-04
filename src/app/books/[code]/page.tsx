@@ -12,7 +12,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { Cover } from "@/components/Cover";
 import { Stars } from "@/components/Stars";
 import { OfflineDownload } from "@/components/OfflineDownload";
-import { Card, Field, Notice, btnCls, btnOutlineCls, inputCls } from "@/components/ui";
+import { Card, Field, Notice, Pill, btnCls, btnOutlineCls, inputCls } from "@/components/ui";
 import { buyAction, deleteReviewAction, reviewAction, toggleLikeAction, toggleWishlistAction } from "@/app/actions";
 
 // Never select the ISBN here: it is internal only.
@@ -23,7 +23,7 @@ const bookSelect = {
   penName: { select: { name: true, slug: true, author: { select: { userId: true } } } },
   editor: { select: { userId: true, user: { select: { displayName: true } } } },
   sections: { orderBy: { index: "asc" as const } },
-  chapters: { orderBy: { number: "asc" as const }, select: { number: true, title: true } },
+  chapters: { orderBy: { number: "asc" as const }, select: { number: true, title: true, wordCount: true } },
   _count: { select: { likes: true, wishlist: true } },
 } as const;
 
@@ -69,127 +69,169 @@ export default async function BookPage({ params }: { params: Promise<{ code: str
   // Chapters this reader can open right now, for offline saving.
   const offlineUrls = user && ageOk ? (await readableChapters(user, book.id)).map((n) => `/books/${book.code}/${n}`) : [];
 
+  const words = book.chapters.reduce((a, c) => a + c.wordCount, 0);
+  const minutes = Math.max(1, Math.round(words / 230));
+  const paidAlready = text.reduce((a, p) => a + p.amountCents, 0);
+  const wholePrice = book.wholeBookPriceCents != null ? Math.max(0, book.wholeBookPriceCents - paidAlready) : null;
+  const sectionTitle = "font-display text-2xl font-semibold tracking-tight";
+
   return (
-    <div className="grid gap-8 md:grid-cols-[220px_1fr]">
-      <Cover url={book.coverUrl} title={book.title} className="w-44 md:w-full" />
-      <div className="min-w-0">
-        <div className="flex flex-wrap gap-2">
-          <span className="rounded bg-stone-900 px-2 py-0.5 text-xs font-bold uppercase text-white dark:bg-stone-100 dark:text-stone-900">{LANGUAGES[book.language] ?? book.language}</span>
-          {book.ageRating !== "ALL" && <span className="rounded border border-stone-400 px-2 py-0.5 text-xs font-bold">{AGE_LABEL[book.ageRating]}</span>}
-        </div>
-        <h1 className="mt-2 text-3xl font-bold">{book.title}</h1>
-        {book.penName && <Link href={`/pen/${book.penName.slug}`} className="text-stone-600 underline dark:text-stone-400">{book.penName.name}</Link>}
-        <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-stone-500">
-          {ratingAgg._count._all > 0 && <><Stars value={ratingAgg._avg.rating ?? 0} /> <span>{(ratingAgg._avg.rating ?? 0).toFixed(1)} ({ratingAgg._count._all})</span> ·</>}
-          <span>{book.genres.join(" · ")}</span> · <span>{book._count.likes} likes</span> · <span>on {book._count.wishlist} wishlists</span>
-        </p>
-        {editions.length > 0 && (
-          <p className="mt-2 text-sm">Also available in: {editions.map((e, i) => <span key={e.code}>{i > 0 && ", "}<Link href={`/books/${e.code}`} className="underline">{LANGUAGES[e.language] ?? e.language}</Link></span>)}</p>
+    <div className="space-y-12">
+      {/* Header */}
+      <section className="relative left-1/2 -mt-8 w-screen -translate-x-1/2 overflow-hidden border-b border-stone-200 bg-gradient-to-b from-stone-100 to-stone-50 px-4 py-10 sm:-mt-10 sm:px-6 sm:py-14 dark:border-stone-800 dark:from-stone-900 dark:to-stone-950">
+        {book.coverUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={book.coverUrl} alt="" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-[0.12] blur-3xl dark:opacity-20" />
         )}
-        <p className="mt-4 max-w-2xl whitespace-pre-line">{book.synopsis}</p>
-
-        {!ageOk && !age.ok && (
-          <div className="mt-4"><Notice tone="warn">
-            This book is for readers aged {age.minAge}+.{" "}
-            {age.reason === "LOGIN_REQUIRED" && <><Link href={`/login?next=/books/${book.code}`} className="underline">Log in</Link> to read it.</>}
-            {age.reason === "DOB_REQUIRED" && <>Add your date of birth in <Link href="/settings" className="underline">Settings</Link> to read it.</>}
-          </Notice></div>
-        )}
-
-        <div className="mt-6 flex flex-wrap gap-3">
-          {ageOk && <Link href={`/books/${book.code}/${startAt}`} className={btnCls}>{progress ? `Continue (ch. ${startAt})` : "Read"}</Link>}
-          {hasAudio && ageOk && <Link href={`/books/${book.code}/listen`} className={btnOutlineCls}>🎧 Listen</Link>}
-          {hasVideo && ageOk && <Link href={`/books/${book.code}/watch`} className={btnOutlineCls}>▶ Watch</Link>}
-          {user && (
-            <>
-              <form action={toggleWishlistAction}><input type="hidden" name="bookId" value={book.id} /><input type="hidden" name="code" value={book.code} />
-                <button className={btnOutlineCls}>{wished ? "♥ On wishlist" : "♡ Wishlist"}</button></form>
-              {can(user, "engage:comment") && !isAuthor && (
-                <form action={toggleLikeAction}><input type="hidden" name="bookId" value={book.id} /><input type="hidden" name="code" value={book.code} />
-                  <button className={btnOutlineCls}>{liked ? "★ Liked" : "☆ Like"}</button></form>
-              )}
-            </>
-          )}
-        </div>
-        {offlineUrls.length > 0 && <div className="mt-4"><OfflineDownload urls={offlineUrls} bookCode={book.code} /></div>}
-
-        {book.editorReview && (
-          <blockquote className="mt-6 max-w-2xl border-l-4 border-amber-500 pl-4">
-            <p className="text-xs font-bold uppercase text-amber-700">Editor&apos;s review: {book.editor?.user.displayName}</p>
-            <p className="mt-1 italic">{book.editorReview}</p>
-          </blockquote>
-        )}
-
-        <section className="mt-8">
-          <h2 className="font-semibold">Buy</h2>
-          {book.lockChapter && book.lockChapter > 1 && <p className="text-sm text-stone-500">Chapters 1–{book.lockChapter - 1} are free.</p>}
-          {isAuthor ? <p className="mt-2 text-sm text-stone-500">This is your book. You can read all of it for free.</p>
-            : ownsAll ? <p className="mt-2 text-green-700 dark:text-green-400">You own this book, including future chapters.</p>
-            : !user ? <p className="mt-2 text-sm"><Link href={`/login?next=/books/${book.code}`} className="underline">Log in</Link> to buy.</p>
-            : !ageOk ? null
-            : (
-              <div className="mt-3 flex flex-wrap gap-3">
-                {book.wholeBookPriceCents != null && (() => {
-                  const paid = text.reduce((a, p) => a + p.amountCents, 0);
-                  const price = Math.max(0, book.wholeBookPriceCents - paid);
-                  return (
-                    <ActionForm action={buyAction} submitLabel={`Whole book: ${formatCents(price)}${paid ? " (after sections you own)" : ""}`} className="flex flex-col gap-1">
-                      <input type="hidden" name="bookId" value={book.id} />
-                    </ActionForm>
-                  );
-                })()}
-                {book.sections.map((s) => ownedSections.has(s.id) ? (
-                  <span key={s.id} className="self-start rounded-md border border-green-600 px-4 py-2 text-green-700 dark:text-green-400">✓ Owned: ch. {s.firstChapter}–{s.lastChapter}</span>
-                ) : (
-                  <ActionForm key={s.id} action={buyAction} submitLabel={`Ch. ${s.firstChapter}–${s.lastChapter}: ${formatCents(s.priceCents)}`} className="flex flex-col gap-1">
-                    <input type="hidden" name="bookId" value={book.id} /><input type="hidden" name="sectionId" value={s.id} />
-                  </ActionForm>
-                ))}
-              </div>
+        <div className="relative mx-auto grid max-w-[77rem] gap-8 md:grid-cols-[260px_1fr] lg:gap-14">
+          <Cover url={book.coverUrl} title={book.title} author={book.penName?.name} className="mx-auto w-48 sm:w-56 md:mx-0 md:w-full" />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <Pill tone="dark">{LANGUAGES[book.language] ?? book.language}</Pill>
+              {book.ageRating !== "ALL" && <Pill tone="gold">{AGE_LABEL[book.ageRating]}</Pill>}
+              {book.genres.map((g) => <Link key={g} href={`/browse?genre=${encodeURIComponent(g)}`}><Pill>{g}</Pill></Link>)}
+            </div>
+            <h1 className="mt-4 font-display text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">{book.title}</h1>
+            {book.penName && <p className="mt-2 text-lg text-stone-600 dark:text-stone-300">by <Link href={`/pen/${book.penName.slug}`} className="font-medium text-stone-900 underline decoration-gold-400 decoration-2 underline-offset-4 hover:text-gold-700 dark:text-white">{book.penName.name}</Link></p>}
+            <dl className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm text-stone-600 dark:text-stone-300">
+              {ratingAgg._count._all > 0 && <div className="flex items-center gap-1.5"><Stars value={ratingAgg._avg.rating ?? 0} /><dd>{(ratingAgg._avg.rating ?? 0).toFixed(1)} <span className="text-stone-500">({ratingAgg._count._all})</span></dd></div>}
+              <div><dt className="sr-only">Chapters</dt><dd>{book.chapters.length} chapters</dd></div>
+              <div><dt className="sr-only">Reading time</dt><dd>≈ {minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 6) / 10} h`} read</dd></div>
+              <div><dd>{book._count.likes} likes</dd></div>
+              <div><dd>on {book._count.wishlist} wishlists</dd></div>
+            </dl>
+            {editions.length > 0 && (
+              <p className="mt-3 text-sm">Also available in: {editions.map((e, i) => <span key={e.code}>{i > 0 && ", "}<Link href={`/books/${e.code}`} className="font-medium underline decoration-gold-400 underline-offset-2">{LANGUAGES[e.language] ?? e.language}</Link></span>)}</p>
             )}
-          {user && <p className="mt-2 text-xs text-stone-500">Purchases use your wallet. <Link href="/dashboard?tab=wallet" className="underline">Top up</Link></p>}
-        </section>
 
-        <section className="mt-8">
-          <h2 className="font-semibold">Chapters ({book.chapters.length})</h2>
-          <ol className="mt-2 max-h-[28rem] divide-y divide-stone-200 overflow-y-auto dark:divide-stone-800">
-            {book.chapters.map((c) => (
-              <li key={c.number}>
-                <Link href={`/books/${book.code}/${c.number}`} className="flex justify-between gap-3 py-2 hover:underline">
-                  <span>{c.number}. {c.title}</span>
-                  {book.lockChapter && c.number >= book.lockChapter && !ownsAll && !isAuthor && <span className="text-xs text-stone-500" aria-label="Paid chapter">🔒</span>}
-                </Link>
-              </li>
-            ))}
-          </ol>
-        </section>
+            {!ageOk && !age.ok && (
+              <div className="mt-5 max-w-xl"><Notice tone="warn">
+                This book is for readers aged {age.minAge}+.{" "}
+                {age.reason === "LOGIN_REQUIRED" && <><Link href={`/login?next=/books/${book.code}`} className="font-semibold underline">Log in</Link> to read it.</>}
+                {age.reason === "DOB_REQUIRED" && <>Add your date of birth in <Link href="/settings" className="font-semibold underline">Settings</Link> to read it.</>}
+              </Notice></div>
+            )}
 
-        <section className="mt-10 space-y-4">
-          <h2 className="font-semibold">Reviews</h2>
-          {canReview && (
-            <Card title={myReview ? "Your review" : "Write a review"}>
-              <ActionForm action={reviewAction} submitLabel={myReview ? "Update review" : "Post review"}>
-                <input type="hidden" name="bookId" value={book.id} /><input type="hidden" name="code" value={book.code} />
-                <fieldset className="flex gap-3 text-sm"><legend className="mb-1 font-medium">Rating</legend>
-                  {[1, 2, 3, 4, 5].map((n) => <label key={n} className="flex items-center gap-1"><input type="radio" name="rating" value={n} required defaultChecked={myReview?.rating === n} /> {n}★</label>)}
-                </fieldset>
-                <Field label="Review (optional)"><textarea name="body" rows={3} maxLength={5000} defaultValue={myReview?.body} className={inputCls} /></Field>
-              </ActionForm>
-            </Card>
+            <div className="mt-7 flex flex-wrap gap-3">
+              {ageOk && <Link href={`/books/${book.code}/${startAt}`} className={`${btnCls} px-7`}>{progress ? `Continue (ch. ${startAt})` : "Read"}</Link>}
+              {hasAudio && ageOk && <Link href={`/books/${book.code}/listen`} className={btnOutlineCls}>🎧 Listen</Link>}
+              {hasVideo && ageOk && <Link href={`/books/${book.code}/watch`} className={btnOutlineCls}>▶ Watch</Link>}
+              {user && (
+                <>
+                  <form action={toggleWishlistAction}><input type="hidden" name="bookId" value={book.id} /><input type="hidden" name="code" value={book.code} />
+                    <button className={btnOutlineCls}>{wished ? "♥ On wishlist" : "♡ Wishlist"}</button></form>
+                  {can(user, "engage:comment") && !isAuthor && (
+                    <form action={toggleLikeAction}><input type="hidden" name="bookId" value={book.id} /><input type="hidden" name="code" value={book.code} />
+                      <button className={btnOutlineCls}>{liked ? "★ Liked" : "☆ Like"}</button></form>
+                  )}
+                </>
+              )}
+            </div>
+            {offlineUrls.length > 0 && <div className="mt-4"><OfflineDownload urls={offlineUrls} bookCode={book.code} /></div>}
+          </div>
+        </div>
+      </section>
+
+      <div className="grid gap-10 lg:grid-cols-[1fr_360px]">
+        <div className="min-w-0 space-y-10">
+          <section>
+            <h2 className={sectionTitle}>About this book</h2>
+            <p className="mt-3 max-w-3xl whitespace-pre-line font-serif text-lg leading-relaxed text-stone-700 dark:text-stone-300">{book.synopsis}</p>
+          </section>
+
+          {book.editorReview && (
+            <figure className="rounded-xl border-l-4 border-gold-500 bg-gold-50/60 px-6 py-5 dark:bg-gold-500/5">
+              <blockquote className="font-display text-lg italic leading-relaxed">“{book.editorReview}”</blockquote>
+              <figcaption className="mt-3 text-xs font-semibold uppercase tracking-[0.16em] text-gold-700 dark:text-gold-400">Editor&apos;s review · {book.editor?.user.displayName}</figcaption>
+            </figure>
           )}
-          {user && !progress && !isAuthor && <p className="text-sm text-stone-500">Start reading to leave a review.</p>}
-          {reviews.length === 0 ? <p className="text-sm text-stone-500">No reviews yet.</p> : (
-            <ul className="space-y-4">{reviews.map((r) => (
-              <li key={r.id} className="border-b border-stone-200 pb-3 dark:border-stone-800">
-                <p className="text-sm"><Stars value={r.rating} /> <b>{r.user.displayName}</b> <span className="text-stone-500">· {r.createdAt.toLocaleDateString()}</span></p>
-                {r.body && <p className="mt-1 whitespace-pre-line">{r.body}</p>}
-                {user && (user.id === r.userId || user.role === "ADMIN" || user.id === book.editor?.userId) && (
-                  <form action={deleteReviewAction}><input type="hidden" name="reviewId" value={r.id} /><input type="hidden" name="code" value={book.code} /><button className="text-xs text-stone-500 underline">Delete</button></form>
+
+          <section>
+            <h2 className={sectionTitle}>Chapters ({book.chapters.length})</h2>
+            <ol className="mt-4 max-h-[32rem] divide-y divide-stone-200 overflow-y-auto rounded-xl border border-stone-200 bg-surface dark:divide-stone-800 dark:border-stone-800">
+              {book.chapters.map((c) => {
+                const locked = !!book.lockChapter && c.number >= book.lockChapter && !ownsAll && !isAuthor;
+                return (
+                  <li key={c.number}>
+                    <Link href={`/books/${book.code}/${c.number}`} className="flex items-center justify-between gap-3 px-4 py-3 transition hover:bg-stone-50 dark:hover:bg-stone-800/60">
+                      <span className="flex min-w-0 items-baseline gap-3"><span className="w-7 shrink-0 text-right font-display text-sm text-stone-400">{c.number}</span><span className="truncate">{c.title}</span></span>
+                      {locked ? <span className="shrink-0 text-xs text-stone-500" aria-label="Paid chapter">🔒</span>
+                        : book.lockChapter && c.number < book.lockChapter ? <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">Free</span> : null}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <h2 className={sectionTitle}>Reviews</h2>
+              {ratingAgg._count._all > 0 && <p className="text-sm text-stone-500"><Stars value={ratingAgg._avg.rating ?? 0} /> {(ratingAgg._avg.rating ?? 0).toFixed(1)} average from {ratingAgg._count._all}</p>}
+            </div>
+            {canReview && (
+              <Card title={myReview ? "Your review" : "Write a review"}>
+                <ActionForm action={reviewAction} submitLabel={myReview ? "Update review" : "Post review"}>
+                  <input type="hidden" name="bookId" value={book.id} /><input type="hidden" name="code" value={book.code} />
+                  <fieldset className="flex flex-wrap gap-2 text-sm"><legend className="mb-2 font-medium">Rating</legend>
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <label key={n} className="flex cursor-pointer items-center gap-1 rounded-full border border-stone-200 px-3 py-1 has-[:checked]:border-gold-500 has-[:checked]:bg-gold-50 dark:border-stone-700 dark:has-[:checked]:bg-gold-500/10">
+                        <input type="radio" name="rating" value={n} required defaultChecked={myReview?.rating === n} className="accent-gold-500" /> {n}★
+                      </label>
+                    ))}
+                  </fieldset>
+                  <Field label="Review (optional)"><textarea name="body" rows={3} maxLength={5000} defaultValue={myReview?.body} className={inputCls} /></Field>
+                </ActionForm>
+              </Card>
+            )}
+            {user && !progress && !isAuthor && <p className="text-sm text-stone-500">Start reading to leave a review.</p>}
+            {reviews.length === 0 ? <p className="text-sm text-stone-500">No reviews yet. Be the first.</p> : (
+              <ul className="space-y-3">{reviews.map((r) => (
+                <li key={r.id} className="rounded-xl border border-stone-200 bg-surface p-4 dark:border-stone-800">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-stone-900 text-xs font-semibold text-gold-300 dark:bg-stone-700">{r.user.displayName.slice(0, 1).toUpperCase()}</span>
+                    <b>{r.user.displayName}</b><Stars value={r.rating} /><span className="text-stone-500">{r.createdAt.toLocaleDateString()}</span>
+                  </div>
+                  {r.body && <p className="mt-2 whitespace-pre-line leading-relaxed">{r.body}</p>}
+                  {user && (user.id === r.userId || user.role === "ADMIN" || user.id === book.editor?.userId) && (
+                    <form action={deleteReviewAction} className="mt-2"><input type="hidden" name="reviewId" value={r.id} /><input type="hidden" name="code" value={book.code} /><button className="text-xs text-stone-500 underline">Delete</button></form>
+                  )}
+                </li>
+              ))}</ul>
+            )}
+          </section>
+        </div>
+
+        {/* Purchase panel */}
+        <aside className="lg:sticky lg:top-24 lg:self-start">
+          <section className="shadow-soft rounded-xl border border-stone-200 bg-surface p-6 dark:border-stone-800">
+            <h2 className="font-display text-xl font-semibold">Buy</h2>
+            {book.lockChapter && book.lockChapter > 1 && <p className="mt-1 text-sm text-stone-500">Chapters 1–{book.lockChapter - 1} are free.</p>}
+            <div className="mt-4">
+              {isAuthor ? <p className="text-sm text-stone-500">This is your book. You can read all of it for free.</p>
+                : ownsAll ? <p className="font-medium text-emerald-700 dark:text-emerald-400">You own this book, including future chapters.</p>
+                : !user ? <p className="text-sm"><Link href={`/login?next=/books/${book.code}`} className="font-semibold underline">Log in</Link> to buy.</p>
+                : !ageOk ? null
+                : (
+                  <div className="flex flex-col gap-3">
+                    {wholePrice != null && (
+                      <ActionForm action={buyAction} submitLabel={`Whole book: ${formatCents(wholePrice)}${paidAlready ? " (after sections you own)" : ""}`} className="flex flex-col gap-1">
+                        <input type="hidden" name="bookId" value={book.id} />
+                      </ActionForm>
+                    )}
+                    {book.sections.map((s) => ownedSections.has(s.id) ? (
+                      <span key={s.id} className="rounded-lg border border-emerald-600/40 bg-emerald-50 px-4 py-2.5 text-center text-sm font-medium text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">✓ Owned: ch. {s.firstChapter}–{s.lastChapter}</span>
+                    ) : (
+                      <ActionForm key={s.id} action={buyAction} submitLabel={`Ch. ${s.firstChapter}–${s.lastChapter}: ${formatCents(s.priceCents)}`} className="flex flex-col gap-1">
+                        <input type="hidden" name="bookId" value={book.id} /><input type="hidden" name="sectionId" value={s.id} />
+                      </ActionForm>
+                    ))}
+                  </div>
                 )}
-              </li>
-            ))}</ul>
-          )}
-        </section>
+            </div>
+            {user && <p className="mt-4 border-t border-stone-200 pt-4 text-xs text-stone-500 dark:border-stone-800">Purchases are paid from your wallet. <Link href="/dashboard?tab=wallet" className="font-semibold text-gold-700 underline dark:text-gold-400">Top up</Link></p>}
+          </section>
+        </aside>
       </div>
     </div>
   );

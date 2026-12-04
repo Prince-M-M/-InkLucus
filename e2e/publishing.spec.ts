@@ -108,9 +108,26 @@ test("editor statistics and homepage proposals", async ({ page }) => {
   await expect(page.getByText("New vs older books")).toBeVisible();
   await expect(page.getByText("Best-selling authors")).toBeVisible();
   await page.goto("/editor?tab=homepage");
-  await page.getByLabel("Book").selectOption({ label: "Rudo Rwemoyo" });
+  await page.locator('select[name="bookId"]').selectOption({ label: "Rudo Rwemoyo" });
   await page.getByLabel("List").selectOption("POPULAR");
   await page.getByRole("button", { name: "Propose" }).click();
   await toast(page, "Proposed.");
   await expect(page.locator("li", { hasText: "Rudo Rwemoyo" }).getByText("proposed")).toBeVisible();
+});
+
+test("editor renames and reprices a book that is already on sale", async ({ page }) => {
+  await login(page, "editor@example.com");
+  await page.goto("/editor?tab=books");
+  await page.getByRole("link", { name: "Prey Gladly" }).click();
+  await page.waitForURL("**/editor/books/**");
+  await page.locator('form:has(button:has-text("Save details")) input[name="title"]').fill("Prey Gladly (Revised)");
+  await page.getByRole("button", { name: "Save details" }).click();
+  await toast(page, "Book details saved.");
+  await page.getByLabel("Whole book ($)").fill("1.49");
+  await page.getByLabel("Author royalty (%)").fill("50");
+  await page.getByRole("button", { name: "Save sale settings" }).click();
+  await toast(page, /Published/);
+  await page.goto("/browse?q=Revised");
+  await page.getByRole("link", { name: /Prey Gladly \(Revised\)/ }).first().click();
+  await expect(page.getByRole("heading", { name: "Prey Gladly (Revised)" })).toBeVisible();
 });

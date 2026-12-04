@@ -144,7 +144,7 @@ test("18+ books: visitors must log in, teens are refused, adults can read", asyn
 
 test("language editions link to each other", async ({ page }) => {
   await page.goto("/books/BKSEED0001");
-  await page.getByRole("link", { name: "Shona" }).click();
+  await page.getByRole("link", { name: "Shona", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Mambokadzi weRwizi" })).toBeVisible();
 });
 
@@ -179,4 +179,28 @@ test("offline reading: saved chapters open without a connection", async ({ page,
   await page.goto("/books/BKSEED0003/2");
   await expect(page.getByText("You're offline")).toBeVisible();
   await context.setOffline(false);
+});
+
+test("the imported catalogue: poetry keeps its stanzas, novels open with free chapters", async ({ page }) => {
+  await page.goto("/browse?genre=Poetry");
+  await page.getByRole("link", { name: /My Poem Collection/ }).first().click();
+  await expect(page.getByRole("heading", { name: "My Poem Collection" })).toBeVisible();
+  await expect(page.getByText("by Anotida Mandemwa")).toBeVisible();
+  await page.getByRole("link", { name: "Read", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Yearning" })).toBeVisible();
+  await expect(page.getByText("Where is he?")).toBeVisible();
+  expect(await page.locator(".prose-reading p").count()).toBeGreaterThan(4); // one paragraph per stanza
+  await page.goto("/browse?q=Power+Play");
+  await page.getByRole("link", { name: /Power Play/ }).first().click();
+  await expect(page.locator('img[alt^="Cover of"]')).toHaveAttribute("src", "/covers/power-play-for-the-crown-on-her-head.jpg");
+  await page.getByRole("link", { name: "Read", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Snaking Smoke" })).toBeVisible();
+  await expect(page.getByText("The Emperor of the Niyika")).toBeVisible();
+});
+
+test("home page language tabs switch the featured shelf", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Featured Shona Books" })).toBeVisible();
+  await page.getByRole("tab", { name: /English/ }).click();
+  await expect(page.getByRole("heading", { name: "Featured English Books" })).toBeVisible();
 });

@@ -9,7 +9,8 @@ import { addPenName, assertCanManageAuthor, promoteToAuthor } from "@/lib/author
 import { DomainError } from "@/lib/errors";
 import { dollarsToCents, flash, int, list, optStr, runAction, str, type FormState } from "@/lib/form";
 import type { MediaKind } from "@prisma/client";
-import { addMedia, linkEdition, removeMedia, setMediaPricing, unlinkEdition } from "@/lib/media";
+import { addMedia, linkEdition, removeMedia, setMediaPricing, unlinkEdition, updateBookDetails } from "@/lib/media";
+import { GENRES, LANGUAGES } from "@/lib/catalog";
 import { deleteUpload, saveCover } from "@/lib/uploads";
 import { LIMITS, rateLimit } from "@/lib/rate-limit";
 
@@ -167,4 +168,14 @@ export async function unlinkEditionAction(form: FormData) {
   const { user } = await requireEditor();
   await unlinkEdition(user, str(form, "bookId")).catch(() => undefined);
   redirect(`/editor/books/${str(form, "bookId")}`);
+}
+
+export async function bookDetailsAction(_: FormState, form: FormData): Promise<FormState> {
+  const { user } = await requireEditor();
+  const bookId = str(form, "bookId");
+  return runAction(
+    () => updateBookDetails(user, bookId, { title: str(form, "title"), synopsis: str(form, "synopsis"), genres: list(form, "genres"), ageRating: str(form, "ageRating"), language: str(form, "language") }, { genres: GENRES, languages: Object.keys(LANGUAGES) }),
+    "Book details saved.",
+    `/editor/books/${bookId}`,
+  );
 }

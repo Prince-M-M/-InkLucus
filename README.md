@@ -42,19 +42,23 @@ Other features:
 - Age ratings (All, 13+, 16+, 18+) are enforced using each reader's date of birth.
 - Every book shows a clear language tag.
 - The site installs as an app on phones (PWA), and readers can save chapters for offline reading.
+- The home page has curated shelves (Editor's Picks, Popular, Best Selling), a **featured-by-language** section with a tab per language, new books and genre tiles. Until admins approve a fortnight's lists, the shelves fill themselves from the newest, most-read and best-selling books.
+- The chapter reader uses book typography: a drop cap, italics, centred scene breaks (`***`), and stanzas kept for poetry.
+- Editors can correct a published book's title, synopsis, genres, age rating, language and prices at any time.
+- **The catalogue ships with the repository:** four books by Anotida Mandemwa, converted from the manuscripts (see [Adding books from manuscripts](#adding-books-from-manuscripts)).
 
 ## Technology
 
 | Layer | Choice | Why |
 |---|---|---|
 | Web app | **Next.js 15** (App Router, Server Actions) + **TypeScript** + React 19 | One codebase for pages and server logic. Pages are rendered on the server, which is good for SEO and slow phones. |
-| Styling | **Tailwind CSS 4** | Fast to build with and consistent. Dark mode is included. |
+| Design | **Tailwind CSS 4** with an ink-and-gold design system; Fraunces (headings), Inter (interface) and Literata (reading) fonts, self-hosted | A professional, consistent look in light and dark mode. The fonts are bundled with the app, so nothing loads from third parties. |
 | Database | **PostgreSQL 16** + **Prisma 6** | Money, roles and workflows need transactions and relational integrity. |
 | Auth | Signed session cookies (`jose`), bcrypt passwords | No third-party lock-in. Sessions can be revoked ("log out everywhere"). |
 | Payments | **Paynow** (EcoCash, OneMoney, local cards) and **Stripe** (international cards) | Both top up the wallet, and every top-up is credited exactly once. |
 | Email | Any SMTP provider (via Nodemailer) | Used for password resets. |
 | Hosting | **Docker Compose**: app + PostgreSQL + **Caddy** | One command to deploy. Caddy gets and renews HTTPS certificates automatically. |
-| Tests | **Vitest** (89 unit/integration tests against a real database) and **Playwright** (40 browser tests, desktop and mobile) | Run automatically on GitHub for every push. |
+| Tests | **Vitest** (94 unit/integration tests against a real database) and **Playwright** (43 browser tests, desktop and mobile) | Run automatically on GitHub for every push. |
 
 ---
 
@@ -123,6 +127,7 @@ Open **http://localhost:3000**.
 | Email | Account |
 |---|---|
 | `reader@example.com` | Reader with $16.01 in the wallet; owns *Rudo Rwemoyo* |
+| (books) | The seed also imports the four real books from `content/books` under `author@example.com` |
 | `teen@example.com` | 14-year-old reader (can't open the 18+ book) |
 | `author@example.com` | Author `AA1234-000001`, pen name *Rudo Moyo* |
 | `editor@example.com` | Editor |
@@ -143,6 +148,8 @@ Open **http://localhost:3000**.
 | `npm run db:seed` | Add the demo data (safe to run again) |
 | `npx prisma studio` | Browse and edit the database in your browser |
 | `npm run create-admin -- --email you@example.com --name "You"` | Create or promote an admin (asks for the password) |
+| `npx tsx scripts/users.ts list` | List staff accounts and account counts |
+| `npx tsx scripts/import-books.ts --author-email you@example.com` | Import the books in `content/books` |
 | `npm run lint` / `npm run typecheck` | Code checks |
 | `npm test` | Unit and integration tests |
 | `npm run test:e2e` | Browser tests (needs `npm run build` first) |
@@ -168,8 +175,8 @@ npx playwright install chromium
 **Run them:**
 
 ```bash
-npm test                          # 89 unit/integration tests (about 15 s)
-npm run build && npm run test:e2e # 40 browser tests on desktop and mobile (about 1 min)
+npm test                          # 94 unit/integration tests (about 20 s)
+npm run build && npm run test:e2e # 43 browser tests on desktop and mobile (about 1 min)
 ```
 
 What's covered:
@@ -307,15 +314,25 @@ docker compose logs caddy | grep -i certificate   # "certificate obtained succes
 
 Open **https://yourdomain.com**. You should see the padlock, and `http://` and `www.` both redirect to it.
 
-### Step 7: Create your admin account
+### Step 7: Create your admin account and load the books
+
+The easiest way is the update script. It checks `.env`, lists existing accounts, creates your admin (asking for the password twice, hidden), and imports the books:
 
 ```bash
-docker compose exec app node scripts/create-admin.cjs --email you@yourdomain.com --name "Your Name"
+bash scripts/update-server.sh
 ```
 
-It asks for a password (at least 10 characters). Log in at `https://yourdomain.com/login`. From **Admin → Accounts → Create a staff account** you can then add editors and accounting staff.
+Or do the steps by hand:
 
-> Demo data is **not** loaded in production. Your site starts empty.
+```bash
+docker compose exec app node scripts/users.cjs create-admin --email you@yourdomain.com --name "Your Name"
+docker compose exec app node scripts/import-books.cjs --author-email author@yourdomain.com --author-name "Anotida Mandemwa"
+docker compose exec app node scripts/users.cjs set-password --email author@yourdomain.com   # lets the author log in
+```
+
+Passwords must be at least 10 characters. Log in at `https://yourdomain.com/login`. From **Admin → Accounts → Create a staff account** you can then add editors and accounting staff.
+
+> Demo data is **not** loaded in production. The demo logins (`reader@example.com` and the rest) only exist on a development computer, so use the admin account you create here.
 
 ### Step 8: Schedule the daily jobs and backups
 
@@ -345,16 +362,42 @@ docker compose start app
 
 ### Updating to a new version
 
+From the project folder (in the Hostinger web console, or over SSH):
+
 ```bash
-cd ~/inklucus
-git pull
-docker compose up -d --build     # database migrations run automatically on start
+cd /home/deploy/inklucus && sudo -u deploy git pull && bash scripts/update-server.sh
 ```
+
+The script does what this section always required, `git pull` then `docker compose up -d --build` (database migrations run automatically on start), and adds:
+- a check of `.env`,
+- a wait until the app is healthy,
+- the account list, with the option to create or reset an admin,
+- the import of any new books (books that already exist are skipped),
+- a final HTTPS check.
+
+It's safe to run as often as you like. If your project is in another folder, `cd` there instead. To do it by hand: `git pull && docker compose up -d --build`.
+
+### Accounts from the server console
+
+```bash
+docker compose exec app node scripts/users.cjs list                                  # who exists
+docker compose exec app node scripts/users.cjs set-password --email you@example.com  # reset any password (also unblocks)
+docker compose exec app node scripts/users.cjs create-admin --email you@example.com --name "You"
+```
+
+### Adding books from manuscripts
+
+Books live in `content/books/<slug>.json`, one file per book: title, pen name, language, genres, age rating, synopsis, free chapters (`lockChapter`), price in cents, and the chapters. Covers live in `public/covers/<slug>.jpg`.
+
+- **Chapter text:** a blank line separates paragraphs, or stanzas for poetry. `*italic*`, `**bold**` and a `***` line (scene break) are supported.
+- **To add a book:** commit a new JSON file (and cover), deploy, then run the update script or `import-books.cjs`. Existing books are never overwritten unless you pass `--refresh-text`, which replaces the chapter text only.
+- **Prices, free chapters and royalty:** the imported values are starting points. Change them in **Editor desk → book → Sale settings**. The default royalty is 50%; change it with `--royalty`.
 
 ### Troubleshooting
 
 | Problem | Fix |
 |---|---|
+| Can't log in | Production has no demo accounts. Run `docker compose exec app node scripts/users.cjs list` to see who exists, then `set-password` (or `create-admin`) from [Accounts from the server console](#accounts-from-the-server-console). After 10 wrong passwords, logins for that email pause for 15 minutes; `set-password` clears that. |
 | Browser says the certificate is invalid, or the site won't load | Check DNS (`nslookup yourdomain.com` must show your server IP). Ports 80 and 443 must be open (`sudo ufw status`). Run `docker compose logs caddy`. With Cloudflare, use "DNS only" first. |
 | `502 Bad Gateway` | The app is still starting or has crashed. Run `docker compose logs app`. |
 | App logs show `Unsafe production configuration` | Fix the listed settings in `.env` (e.g. a secret is still the example value, or `APP_URL` isn't `https://`), then run `docker compose up -d`. |
@@ -518,13 +561,16 @@ src/lib/                        Business logic (no UI)
   homepage.ts                   Two-week homepage periods, proposals and approvals
   royalties.ts, reports.ts      Royalty statements; finance reports and CSV
   stats.ts                      Reader, author, editor and admin statistics
+  import-books.ts               Publishes the books in content/books (idempotent)
   auth.ts, password*.ts, rate-limit.ts, config.ts   Security foundations
 src/app/                        Pages and server actions (one folder per URL)
 public/sw.js                    Service worker for offline reading
 tests/                          Vitest unit/integration tests
 e2e/                            Playwright browser tests
 Dockerfile, docker-compose.yml, deploy/   Production deployment
-scripts/                        create-admin, backup
+content/books/                  The catalogue (one JSON per book) imported by scripts/import-books
+public/covers/                  Book cover images
+scripts/                        update-server.sh, users (accounts), import-books, create-admin, backup
 ```
 
 ---

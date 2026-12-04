@@ -13,6 +13,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN npx prisma generate \
  && npm run build \
  && npx esbuild scripts/create-admin.ts --bundle --platform=node --format=cjs --outfile=scripts/create-admin.cjs --external:@prisma/client \
+ && npx esbuild scripts/users.ts --bundle --platform=node --format=cjs --outfile=scripts/users.cjs --external:@prisma/client \
+ && npx esbuild scripts/import-books.ts --bundle --platform=node --format=cjs --outfile=scripts/import-books.cjs --external:@prisma/client \
  && npm prune --omit=dev
 
 FROM base AS runner
@@ -23,7 +25,8 @@ COPY --from=build --chown=app:app /app/node_modules ./node_modules
 COPY --from=build --chown=app:app /app/.next ./.next
 COPY --from=build --chown=app:app /app/public ./public
 COPY --from=build --chown=app:app /app/prisma ./prisma
-COPY --from=build --chown=app:app /app/scripts/create-admin.cjs ./scripts/create-admin.cjs
+COPY --from=build --chown=app:app /app/scripts/create-admin.cjs /app/scripts/users.cjs /app/scripts/import-books.cjs ./scripts/
+COPY --from=build --chown=app:app /app/content ./content
 COPY --chown=app:app deploy/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh && mkdir -p /app/uploads && chown app:app /app/uploads
 USER app

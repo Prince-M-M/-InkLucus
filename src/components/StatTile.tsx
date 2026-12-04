@@ -19,7 +19,7 @@ export function BreakdownTable({ rows, valueLabel, format }: { rows: { key: stri
         <tr key={r.key} className="border-t border-stone-100 dark:border-stone-900">
           <td className="py-1.5">{r.key}{r.extra && <span className="text-xs text-stone-500"> · {r.extra}</span>}</td>
           <td className="tabular-nums">{format(r.value)}</td>
-          <td><div className="h-2 rounded bg-stone-800 dark:bg-stone-200" style={{ width: `${(r.value / max) * 100}%` }} /></td>
+          <td><div className="h-2 rounded-full bg-gold-500" style={{ width: `${(r.value / max) * 100}%` }} /></td>
         </tr>
       ))}</tbody>
     </table>

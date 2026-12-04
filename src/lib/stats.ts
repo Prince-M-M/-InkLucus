@@ -26,11 +26,15 @@ export async function readerStats(userId: string) {
     db.review.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, include: { book: { select: { code: true, title: true } } } }),
     db.comment.count({ where: { userId } }),
   ]);
+  const recentComments = await db.comment.findMany({
+    where: { userId, body: { not: "[deleted]" } }, orderBy: { createdAt: "desc" }, take: 10,
+    select: { id: true, body: true, createdAt: true, chapter: { select: { number: true, title: true, book: { select: { code: true, title: true } } } } },
+  });
   const books = progress.map((p) => ({
     code: p.book.code, title: p.book.title, lastChapter: p.lastChapter, chapters: p.book._count.chapters,
     percent: p.book._count.chapters ? Math.min(100, Math.round((p.lastChapter / p.book._count.chapters) * 100)) : 0,
   }));
-  return { booksStarted: books.length, booksFinished: books.filter((b) => b.percent >= 100).length, books, likes, wishlistCount: wishlist, reviews, commentCount: comments };
+  return { booksStarted: books.length, booksFinished: books.filter((b) => b.percent >= 100).length, books, likes, wishlistCount: wishlist, reviews, commentCount: comments, recentComments };
 }
 
 // ─────────────── Author ───────────────

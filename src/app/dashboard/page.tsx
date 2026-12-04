@@ -197,6 +197,17 @@ async function Stats({ userId }: { userId: string }) {
         )}
       </Card>
       {s.likes.length > 0 && <Card title="Favourites"><ul className="flex flex-wrap gap-x-4 text-sm">{s.likes.map((l) => <li key={l.bookId}><Link href={`/books/${l.book.code}`} className="underline">{l.book.title}</Link></li>)}</ul></Card>}
+      {s.recentComments.length > 0 && (
+        <Card title="Your recent comments">
+          <ul className="space-y-3 text-sm">{s.recentComments.map((c) => (
+            <li key={c.id}>
+              <Link href={`/books/${c.chapter.book.code}/${c.chapter.number}`} className="font-medium underline">{c.chapter.book.title}, ch. {c.chapter.number}: {c.chapter.title}</Link>
+              <span className="ml-2 text-xs text-stone-500">{c.createdAt.toLocaleDateString()}</span>
+              <p className="line-clamp-2 text-stone-600 dark:text-stone-400">{c.body}</p>
+            </li>
+          ))}</ul>
+        </Card>
+      )}
       {s.reviews.length > 0 && <Card title="Your reviews"><ul className="space-y-2 text-sm">{s.reviews.map((r) => <li key={r.id}><Stars value={r.rating} /> <Link href={`/books/${r.book.code}`} className="underline">{r.book.title}</Link>{r.body && <p className="text-stone-600 dark:text-stone-400">{r.body}</p>}</li>)}</ul></Card>}
     </div>
   );

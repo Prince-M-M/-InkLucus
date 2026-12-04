@@ -1,26 +1,152 @@
 @import "tailwindcss";
 
+/*
+ * InkLucus design system
+ * "Ink" (deep navy) + "Lucus" (light, gold) on warm paper.
+ * The neutral scale replaces Tailwind's stone palette, so every page shares one look.
+ * Neutrals are CSS variables so muted text stays readable in dark mode.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --n-50: #faf8f4;
+  --n-100: #f3efe7;
+  --n-200: #e7e1d6;
+  --n-300: #d4ccbd;
+  --n-400: #a59d90;
+  --n-500: #6f6961;
+  --n-600: #57524c;
+  --n-700: #3a3a42;
+  --n-800: #232838;
+  --n-900: #151a28;
+  --n-950: #0c1019;
+  --surface: #ffffff;
+  --shadow-color: 22 26 40;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --n-500: #9d978d;
+    --n-600: #b9b3a8;
+    --surface: #131827;
+    --shadow-color: 0 0 0;
   }
 }
 
+@theme inline {
+  --color-stone-50: var(--n-50);
+  --color-stone-100: var(--n-100);
+  --color-stone-200: var(--n-200);
+  --color-stone-300: var(--n-300);
+  --color-stone-400: var(--n-400);
+  --color-stone-500: var(--n-500);
+  --color-stone-600: var(--n-600);
+  --color-stone-700: var(--n-700);
+  --color-stone-800: var(--n-800);
+  --color-stone-900: var(--n-900);
+  --color-stone-950: var(--n-950);
+  --color-surface: var(--surface);
+
+  --color-gold-50: #fbf6ea;
+  --color-gold-100: #f5e9cc;
+  --color-gold-200: #ebd49b;
+  --color-gold-300: #dfba66;
+  --color-gold-400: #d2a446;
+  --color-gold-500: #b8893b;
+  --color-gold-600: #98702d;
+  --color-gold-700: #7a5823;
+
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Fraunces Variable", ui-serif, Georgia, "Times New Roman", serif;
+  --font-reading: "Literata Variable", ui-serif, Georgia, serif;
+  --font-serif: "Literata Variable", ui-serif, Georgia, serif;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-rendering: optimizeLegibility;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  overflow-x: clip;
+  background: var(--n-50);
+  color: var(--n-900);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    background: var(--n-950);
+    color: var(--n-100);
+  }
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  letter-spacing: -0.01em;
+}
+
+::selection {
+  background: var(--color-gold-200);
+  color: var(--n-950);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-gold-500);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Elevation used by cards and covers */
+.shadow-soft {
+  box-shadow:
+    0 1px 2px rgb(var(--shadow-color) / 0.06),
+    0 8px 24px -12px rgb(var(--shadow-color) / 0.18);
+}
+.shadow-book {
+  box-shadow:
+    0 2px 4px rgb(var(--shadow-color) / 0.12),
+    0 18px 40px -16px rgb(var(--shadow-color) / 0.45);
+}
+
+/* Long-form reading */
+.prose-reading {
+  font-family: var(--font-reading);
+  font-size: 1.125rem;
+  line-height: 1.85;
+}
+@media (min-width: 640px) {
+  .prose-reading {
+    font-size: 1.1875rem;
+  }
+}
+.prose-reading p + p {
+  margin-top: 1.1em;
+}
+.prose-reading .dropcap::first-letter {
+  float: left;
+  font-family: var(--font-display);
+  font-size: 3.4em;
+  line-height: 0.9;
+  padding: 0.08em 0.1em 0 0;
+  color: var(--color-gold-600);
+}
+
+/* Hide scrollbars on horizontal shelves but keep them scrollable */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

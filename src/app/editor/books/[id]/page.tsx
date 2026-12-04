@@ -7,7 +7,7 @@ import { formatCents } from "@/lib/money";
 import { ActionForm } from "@/components/ActionForm";
 import { ManuscriptView } from "@/components/ManuscriptView";
 import { Card, Field, Notice, StatusBadge, btnCls, inputCls } from "@/components/ui";
-import { addMediaAction, addPenNameAction, claimAction, decideAction, linkEditionAction, mediaPricingAction, publishAction, removeMediaAction, returnToPoolAction, unlinkEditionAction, unlistAction, uploadCoverAction } from "@/app/editor/actions";
+import { bookDetailsAction, addMediaAction, addPenNameAction, claimAction, decideAction, linkEditionAction, mediaPricingAction, publishAction, removeMediaAction, returnToPoolAction, unlinkEditionAction, unlistAction, uploadCoverAction } from "@/app/editor/actions";
 import { Cover } from "@/components/Cover";
 
 const AGE: Record<string, string> = { ALL: "All ages", TEEN_13: "13+", MATURE_16: "16+", ADULT_18: "18+" };
@@ -101,7 +101,7 @@ export default async function EditorBook({ params }: { params: Promise<{ id: str
           </>
         )}
 
-        {isEditor && (book.status === "ACCEPTED" || book.status === "UNLISTED") && author && (
+        {isEditor && (book.status === "ACCEPTED" || book.status === "UNLISTED" || book.status === "ON_SALE") && author && (
           <>
             <Card title={`Author's pen names (${author.penNames.length}/5)`}>
               {author.penNames.length === 0 ? <p className="mb-3 text-sm text-stone-500">Create a pen name before publishing.</p> : (
@@ -114,8 +114,8 @@ export default async function EditorBook({ params }: { params: Promise<{ id: str
                 </ActionForm>
               )}
             </Card>
-            <Card title={book.status === "UNLISTED" ? "Relist" : "Put on sale"}>
-              <ActionForm action={publishAction} submitLabel="Publish">
+            <Card title={book.status === "UNLISTED" ? "Relist" : book.status === "ON_SALE" ? "Sale settings" : "Put on sale"}>
+              <ActionForm action={publishAction} submitLabel={book.status === "ON_SALE" ? "Save sale settings" : "Publish"} resetOnSuccess={false}>
                 <input type="hidden" name="bookId" value={book.id} />
                 <Field label="Pen name">
                   <select name="penNameId" required defaultValue={book.penNameId ?? ""} className={inputCls}>
@@ -126,8 +126,8 @@ export default async function EditorBook({ params }: { params: Promise<{ id: str
                 <div className="grid grid-cols-2 gap-3">
                   <Field label="Lock chapter" hint="First paid chapter"><input name="lockChapter" type="number" min={1} required defaultValue={book.lockChapter ?? 6} className={inputCls} /></Field>
                   <Field label="Whole book ($)"><input name="wholePrice" inputMode="decimal" required defaultValue={book.wholeBookPriceCents != null ? (book.wholeBookPriceCents / 100).toFixed(2) : ""} placeholder="9.99" className={inputCls} /></Field>
-                  <Field label="Chapters / section" hint="For long books"><input name="chaptersPerSection" type="number" min={1} placeholder="50" className={inputCls} /></Field>
-                  <Field label="Section price ($)"><input name="sectionPrice" inputMode="decimal" placeholder="4.49" className={inputCls} /></Field>
+                  <Field label="Chapters / section" hint="For long books"><input name="chaptersPerSection" type="number" min={1} placeholder="50" defaultValue={book.sections[0] ? book.sections[0].lastChapter - book.sections[0].firstChapter + 1 : undefined} className={inputCls} /></Field>
+                  <Field label="Section price ($)"><input name="sectionPrice" inputMode="decimal" placeholder="4.49" defaultValue={book.sections[0] ? (book.sections[0].priceCents / 100).toFixed(2) : undefined} className={inputCls} /></Field>
                   <Field label="Author royalty (%)"><input name="royaltyPercent" type="number" min={0} max={100} required defaultValue={contract?.royaltyPercent ?? ""} className={inputCls} /></Field>
                   <Field label="Contract signed"><input name="signedAt" type="date" required defaultValue={defaultSigned} className={inputCls} /></Field>
                 </div>
@@ -151,6 +151,20 @@ export default async function EditorBook({ params }: { params: Promise<{ id: str
         )}
         {canSetup && (
           <>
+            <Card title="Book details">
+              <ActionForm action={bookDetailsAction} submitLabel="Save details" resetOnSuccess={false}>
+                <input type="hidden" name="bookId" value={book.id} />
+                <Field label="Title"><input name="title" required maxLength={150} defaultValue={book.title} className={inputCls} /></Field>
+                <Field label="Synopsis"><textarea name="synopsis" required minLength={20} maxLength={3000} rows={5} defaultValue={book.synopsis} className={inputCls} /></Field>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Language"><select name="language" defaultValue={book.language} className={inputCls}>{Object.entries(LANGUAGES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+                  <Field label="Age rating"><select name="ageRating" defaultValue={book.ageRating} className={inputCls}><option value="ALL">All ages</option><option value="TEEN_13">13+</option><option value="MATURE_16">16+</option><option value="ADULT_18">18+</option></select></Field>
+                </div>
+                <fieldset className="text-sm"><legend className="mb-1 font-medium">Genres (1–3)</legend>
+                  <div className="flex flex-wrap gap-2">{GENRES.map((g) => <label key={g} className="flex items-center gap-1"><input type="checkbox" name="genres" value={g} defaultChecked={book.genres.includes(g)} /> {g}</label>)}</div>
+                </fieldset>
+              </ActionForm>
+            </Card>
             <Card title="Cover">
               <div className="mb-3 w-28"><Cover url={book.coverUrl} title={book.title} /></div>
               <ActionForm action={uploadCoverAction} submitLabel="Upload cover">

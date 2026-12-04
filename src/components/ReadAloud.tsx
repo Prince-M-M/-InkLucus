@@ -27,7 +27,7 @@ export function ReadAloud({ text, lang }: { text: string; lang: string }) {
   }
 
   return (
-    <button onClick={toggle} className="rounded-md border border-stone-300 px-3 py-1.5 text-sm dark:border-stone-700">
+    <button onClick={toggle} className="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-surface px-4 py-2 text-sm font-medium shadow-sm transition hover:border-gold-400 dark:border-stone-700">
       {speaking ? "■ Stop listening" : "▶ Listen (text-to-speech)"}
     </button>
   );
