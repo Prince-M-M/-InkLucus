@@ -204,3 +204,14 @@ test("home page language tabs switch the featured shelf", async ({ page }) => {
   await page.getByRole("tab", { name: /English/ }).click();
   await expect(page.getByRole("heading", { name: "Featured English Books" })).toBeVisible();
 });
+
+test("brand: logo in header and footer, favicon and app icons are served", async ({ page, request }) => {
+  await page.goto("/");
+  await expect(page.locator('header img[src="/brand/logo-mark.png"]')).toBeVisible();
+  await expect(page.locator('footer img[src="/brand/logo-mark-light.png"]')).toBeVisible();
+  for (const path of ["/favicon.ico", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png", "/brand/logo-square.png"]) {
+    expect((await request.get(path)).status(), path).toBe(200);
+  }
+  const manifest = await (await request.get("/manifest.webmanifest")).json();
+  expect(manifest.icons.map((i: { src: string }) => i.src)).toEqual(["/icon-192.png", "/icon-512.png"]);
+});

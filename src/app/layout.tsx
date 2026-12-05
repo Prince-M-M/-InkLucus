@@ -19,8 +19,8 @@ export function generateMetadata(): Metadata {
     title: { default: "InkLucus · Stories worth reading", template: "%s · InkLucus" },
     description: "Read, listen to and publish books in English, Shona, Ndebele and more. Pay with EcoCash, OneMoney or card.",
     manifest: "/manifest.webmanifest",
-    icons: { icon: "/icon.svg", apple: "/icon.svg" },
-    openGraph: { siteName: "InkLucus", type: "website" },
+    icons: { icon: [{ url: "/favicon.ico", sizes: "any" }, { url: "/icon-192.png", type: "image/png", sizes: "192x192" }], apple: "/apple-touch-icon.png" },
+    openGraph: { siteName: "InkLucus", type: "website", images: [{ url: "/brand/logo-square.png", width: 512, height: 512 }] },
   };
 }
 export const viewport: Viewport = {

@@ -34,7 +34,7 @@ export function OfflineDownload({ urls, bookCode }: { urls: string[]; bookCode: 
         await cache.put(urls[i], res);
         setProgress(i + 1);
       }
-      const statics = await caches.open("static-v1");
+      const statics = await caches.open("static-v2");
       await Promise.all(
         [...assets].map(async (a) => {
           if (await statics.match(a)) return;

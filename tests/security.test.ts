@@ -130,3 +130,16 @@ describe("payment signatures", () => {
     expect(verifyPaynowMessage(parsePaynowMessage("reference=p1&status=Paid"), "key")).toBe(false);
   });
 });
+
+import { Prisma } from "@prisma/client";
+import { isConnectionError } from "@/lib/db";
+describe("database resilience", () => {
+  it("recognises lost-connection errors (so the pool is reset) but not query errors", () => {
+    const known = (code: string, msg = "x") => new Prisma.PrismaClientKnownRequestError(msg, { code, clientVersion: "6" });
+    expect(isConnectionError(new Prisma.PrismaClientInitializationError("Can't reach database server", "6"))).toBe(true);
+    expect(isConnectionError(known("P1017", "Server has closed the connection."))).toBe(true);
+    expect(isConnectionError(known("P1001"))).toBe(true);
+    expect(isConnectionError(known("P2002"))).toBe(false); // unique constraint: a normal query error
+    expect(isConnectionError(new Error("boom"))).toBe(false);
+  });
+});

@@ -10,7 +10,7 @@ export function SiteFooter() {
     <footer className="mt-20 bg-stone-950 text-stone-300 dark:border-t dark:border-stone-800">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div className="max-w-sm">
-          <span className="text-white"><Logo /></span>
+          <span className="text-white"><Logo onDark /></span>
           <p className="mt-4 text-sm leading-relaxed text-stone-400">
             Stories from Zimbabwe, Africa and beyond, in English, Shona and Ndebele. Read online or offline, listen, and support the authors who write them.
           </p>

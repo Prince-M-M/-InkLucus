@@ -1,5 +1,5 @@
 /* InkLucus service worker: offline reading of chapters the reader saved. */
-const STATIC = "static-v1";
+const STATIC = "static-v2";
 const BOOKS = "offline-books";
 const OFFLINE_URL = "/offline";
 
@@ -31,7 +31,7 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   // Build assets are content-hashed: cache-first is safe.
-  if (url.pathname.startsWith("/_next/static/") || url.pathname === "/icon.svg") {
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/brand/") || /^\/icon-\d+\.png$/.test(url.pathname)) {
     event.respondWith(
       caches.match(req).then((hit) => hit || fetch(req).then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(STATIC).then((c) => c.put(req, copy)); }
