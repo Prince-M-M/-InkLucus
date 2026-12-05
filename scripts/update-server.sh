@@ -21,22 +21,41 @@ ok() { printf '\033[32m✓ %s\033[0m\n' "$1"; }
 [ -f .env ] || { echo "No .env file here. Follow README step 5 first (cp .env.production.example .env)."; exit 1; }
 command -v docker >/dev/null || { echo "Docker is not installed. Follow README step 3."; exit 1; }
 
-envval() { { grep -E "^$1=" .env || true; } | tail -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//'; }
-
-bold "1/5 Checking settings in .env"
-DOMAIN=$(envval DOMAIN); APP_URL=$(envval APP_URL)
-problems=0
-[ -n "$DOMAIN" ] || { warn "DOMAIN is empty (should be e.g. inklucus.com)"; problems=1; }
-case "$APP_URL" in https://*) ;; *) warn "APP_URL must start with https:// (now: '$APP_URL')"; problems=1 ;; esac
-if [ -n "$DOMAIN" ] && [ "$APP_URL" != "https://$DOMAIN" ]; then
-  warn "APP_URL ($APP_URL) should be exactly https://$DOMAIN, or logins and forms will fail."; problems=1
+bold "1/5 Checking settings"
+# Ask Docker Compose for the values it actually passes to the containers (handles any .env formatting).
+# Only lengths are printed, never the secrets themselves.
+CONFIG_ERR=$(mktemp)
+if ! CONFIG_JSON=$(docker compose config --format json 2>"$CONFIG_ERR"); then
+  warn "Docker Compose can't read the configuration:"; cat "$CONFIG_ERR"; rm -f "$CONFIG_ERR"
+  echo "Fix .env with:  nano $APP_DIR/.env   then run this script again."; exit 1
 fi
-for k in SESSION_SECRET CRON_SECRET POSTGRES_PASSWORD; do
-  v=$(envval $k); { [ ${#v} -ge 32 ] && ! echo "$v" | grep -qiE 'change-me|dev-only'; } || { warn "$k is missing, too short or still the example value"; problems=1; }
-done
-grep -qE '^PAYMENTS_DEV_MODE=true' .env && { warn "PAYMENTS_DEV_MODE=true is not allowed in production"; problems=1; }
+rm -f "$CONFIG_ERR"
+CHECK=$(printf '%s' "$CONFIG_JSON" | python3 -c '
+import json, re, sys
+c = json.load(sys.stdin)["services"]
+env = lambda svc: {k: (v or "") for k, v in (c.get(svc, {}).get("environment") or {}).items()}
+app, db, caddy = env("app"), env("db"), env("caddy")
+problems = []
+domain, url = caddy.get("DOMAIN", "").strip(), app.get("APP_URL", "").strip()
+if not domain: problems.append("DOMAIN is empty (should be e.g. inklucus.com)")
+if not url.startswith("https://"): problems.append(f"APP_URL must start with https:// (now: {url!r})")
+elif domain and url.rstrip("/") != "https://" + domain: problems.append(f"APP_URL ({url}) should be exactly https://{domain}, or logins and forms will fail")
+for name, value, minimum in (("SESSION_SECRET", app.get("SESSION_SECRET", ""), 32), ("CRON_SECRET", app.get("CRON_SECRET", ""), 16), ("POSTGRES_PASSWORD", db.get("POSTGRES_PASSWORD", ""), 12)):
+    v = value.strip()
+    if re.search(r"change-me|dev-only", v, re.I): problems.append(f"{name} is still the example value")
+    elif len(v) < minimum: problems.append(f"{name} is {len(v)} characters; it needs at least {minimum}")
+    else: print(f"ok {name}: {len(v)} characters")
+if app.get("PAYMENTS_DEV_MODE", "").strip().lower() == "true": problems.append("PAYMENTS_DEV_MODE=true is not allowed in production")
+for p in problems: print("problem " + p)
+print("domain " + domain)
+')
+DOMAIN=$(printf '%s\n' "$CHECK" | sed -n 's/^domain //p')
+printf '%s\n' "$CHECK" | sed -n 's/^ok /  ✓ /p'
+problems=0
+while IFS= read -r line; do warn "$line"; problems=1; done < <(printf '%s\n' "$CHECK" | sed -n 's/^problem //p')
 if [ "$problems" = 1 ]; then
   echo "Fix the lines above with:  nano $APP_DIR/.env   then run this script again."
+  echo "To create a new secret:    openssl rand -base64 48"
   exit 1
 fi
 ok "Settings look right for https://$DOMAIN"
