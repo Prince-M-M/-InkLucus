@@ -18,11 +18,13 @@ enum Role {
   EDITOR
   ACCOUNTING
   ADMIN
+  MODERATOR // admin area without finance, editing or power over admins
 }
 
 enum AccountStatus {
   ACTIVE
-  RESTRICTED // can read what they bought; cannot review/comment
+  RESTRICTED // level 1: can read and spend wallet money; cannot add money, review or comment
+  RESTRICTED_2 // level 2 (closing): as level 1; deletable once the wallet is empty, balance forfeited after 3 years
   BLOCKED // shown reason; deleted after deletionScheduledAt unless appealed
 }
 
@@ -36,6 +38,8 @@ model User {
   statusReason        String?
   deletionScheduledAt DateTime?
   dateOfBirth         DateTime? // for age-rated books (16+, 18+)
+  restrictedAt        DateTime? // when the current restriction level started
+  deletedAt           DateTime? // account deleted (personal data removed, financial records kept)
   /// Bumped on password change / block / "log out everywhere": invalidates existing sessions.
   sessionVersion      Int           @default(0)
   createdAt           DateTime      @default(now())
@@ -62,6 +66,64 @@ model User {
   payments          Payment[]
   resetTokens       PasswordResetToken[]
   chapterViews      ChapterView[]
+  accountEvents     AccountEvent[]       @relation("AccountEventTarget")
+  accountEventsMade AccountEvent[]       @relation("AccountEventActor")
+  authorDetails     AuthorDetails?
+}
+
+enum AccountEventType {
+  STATUS_CHANGED
+  FLAGS_CLEARED
+  ACCOUNT_DELETED
+  WALLET_FORFEITED
+  RESET_LINK_CREATED
+  BANK_DETAILS_UNLOCKED
+  NOTE
+}
+
+/// Account history shown to admins and moderators.
+model AccountEvent {
+  id        String           @id @default(cuid())
+  userId    String
+  actorId   String?
+  type      AccountEventType
+  note      String?
+  createdAt DateTime         @default(now())
+  user      User             @relation("AccountEventTarget", fields: [userId], references: [id])
+  actor     User?            @relation("AccountEventActor", fields: [actorId], references: [id])
+
+  @@index([userId, createdAt])
+}
+
+/// Personal details given when submitting a book (needed for contracts). Visible to the author, their editor and admins.
+model AuthorDetails {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  legalName   String
+  dateOfBirth DateTime
+  nationality String
+  idType      String // National ID, Passport, Driver's licence…
+  idNumber    String
+  address     String
+  phone       String
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Key/value settings editable in the app (e.g. royalty cost %).
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+}
+
+/// Genres are managed by admins.
+model Genre {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
 }
 
 model PasswordResetToken {
@@ -136,12 +198,38 @@ model AuthorProfile {
   penNames  PenName[]
   contracts Contract[]
   royalties RoyaltyStatement[]
+  bank      BankDetails?
 
   @@unique([referralId, authorNumber])
 }
 
 /// Max 5 pen names per author. Each pen name can have its own editor
 /// (authors write in different genres/languages).
+enum BankDetailsStatus {
+  IN_REVIEW // submitted, locked, editor is checking
+  APPROVED // locked, used by accounting
+  UNLOCKED // editor unlocked it so the author can change it
+}
+
+/// Where an author's royalties are paid. Locked once submitted.
+model BankDetails {
+  id                 String            @id @default(cuid())
+  authorId           String            @unique
+  holder             String // "AUTHOR" or "TRUSTEE"
+  bankName           String
+  accountNumber      String
+  accountName        String
+  accountNameEnglish String
+  bankAddress        String
+  swiftCode          String
+  status             BankDetailsStatus @default(IN_REVIEW)
+  reviewedById       String?
+  reviewedAt         DateTime?
+  submittedAt        DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  author             AuthorProfile     @relation(fields: [authorId], references: [id])
+}
+
 model PenName {
   id        String         @id @default(cuid())
   name      String         @unique
@@ -164,6 +252,7 @@ enum BookStatus {
   REJECTED
   ON_SALE // public
   UNLISTED
+  DELETED // removed by an editor (contract, copyright…); kept for financial records
 }
 
 enum AgeRating {
@@ -196,6 +285,11 @@ model Book {
   editionGroup                  String?
   acceptedAt                    DateTime?
   publishedAt                   DateTime?
+  estimatedWords                Int? // author's estimate on the submission form
+  /// Discount the book's own author gets on its audio/video adaptations.
+  authorMediaDiscountPercent    Int        @default(50)
+  deletedAt                     DateTime?
+  deletedReason                 String?
   createdAt                     DateTime   @default(now())
   updatedAt                     DateTime   @updatedAt
 
@@ -223,6 +317,7 @@ model Book {
   contracts     Contract[]
   media         MediaItem[]
   royaltyLines  RoyaltyLine[]
+  eventEntries  FeatureEventEntry[]
 
   @@index([status, language])
   @@index([editionGroup])
@@ -264,14 +359,17 @@ enum MediaKind {
 
 /// Audiobook tracks / video episodes. `url` points at your media storage (e.g. a private bucket).
 model MediaItem {
-  id        String    @id @default(cuid())
-  bookId    String
-  kind      MediaKind
-  number    Int
-  title     String
-  url       String
-  createdAt DateTime  @default(now())
-  book      Book      @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  id         String     @id @default(cuid())
+  bookId     String
+  kind       MediaKind
+  number     Int
+  title      String
+  url        String
+  /// Price to buy just this episode/track; null = only sold as part of the whole adaptation.
+  priceCents Int?
+  createdAt  DateTime   @default(now())
+  book       Book       @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  purchases  Purchase[]
 
   @@unique([bookId, kind, number])
 }
@@ -320,6 +418,7 @@ enum LedgerType {
   GIFT_CARD_BUY
   GIFT_CARD_REDEEM
   ADJUSTMENT
+  FORFEIT // balance of a level-2 restricted account kept by the company after 3 years
 }
 
 /// Append-only ledger. Wallet.balanceCents must always equal sum(amountCents).
@@ -368,12 +467,14 @@ model Purchase {
   userId      String
   bookId      String
   sectionId   String? // null = whole book
+  mediaItemId String? // one audio/video episode; null with AUDIO/VIDEO = the whole adaptation
   format      PurchaseFormat @default(TEXT)
   amountCents Int
   createdAt   DateTime       @default(now())
   user        User           @relation(fields: [userId], references: [id])
   book        Book           @relation(fields: [bookId], references: [id])
   section     Section?       @relation(fields: [sectionId], references: [id])
+  mediaItem   MediaItem?     @relation(fields: [mediaItemId], references: [id])
 
   @@index([bookId, createdAt])
   @@index([userId])
@@ -439,6 +540,7 @@ model RoyaltyLine {
   copies         Int
   grossCents     Int
   royaltyPercent Int
+  costPercent    Int              @default(0) // platform costs deducted before the royalty, as set when calculated
   amountCents    Int
   statement      RoyaltyStatement @relation(fields: [statementId], references: [id], onDelete: Cascade)
   book           Book             @relation(fields: [bookId], references: [id])
@@ -552,6 +654,7 @@ enum HomepageList {
   POPULAR
   BEST_SELLING
   FEATURED_LANGUAGE
+  SPLASH // the three covers in the home page hero
 }
 
 enum SlotStatus {
@@ -585,4 +688,32 @@ model SocialLink {
   platform  String // "discord", "facebook"
   label     String
   url       String
+}
+
+/// A seasonal shelf on the home page (e.g. Christmas specials), shown only while active and visible.
+model FeatureEvent {
+  id                String              @id @default(cuid())
+  title             String
+  subtitle          String?
+  startsAt          DateTime
+  endsAt            DateTime
+  visible           Boolean             @default(true)
+  /// Who may see it: accounts at least this old (days) with at least this many purchases. 0 and 0 = everyone.
+  minAccountAgeDays Int                 @default(0)
+  minPurchases      Int                 @default(0)
+  createdAt         DateTime            @default(now())
+  entries           FeatureEventEntry[]
+}
+
+model FeatureEventEntry {
+  id           String       @id @default(cuid())
+  eventId      String
+  bookId       String
+  proposedById String
+  status       SlotStatus   @default(PROPOSED)
+  createdAt    DateTime     @default(now())
+  event        FeatureEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  book         Book         @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, bookId])
 }

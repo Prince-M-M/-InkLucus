@@ -26,6 +26,7 @@ const STATUS_STYLE: Record<BookStatus, string> = {
   REJECTED: "bg-red-50 text-red-800 ring-red-600/20",
   ON_SALE: "bg-emerald-50 text-emerald-800 ring-emerald-600/20",
   UNLISTED: "bg-stone-100 text-stone-700 ring-stone-500/20",
+  DELETED: "bg-red-50 text-red-800 ring-red-600/20",
 };
 const STATUS_LABEL: Record<BookStatus, string> = {
   IN_POOL: "Waiting for an editor",
@@ -34,6 +35,7 @@ const STATUS_LABEL: Record<BookStatus, string> = {
   REJECTED: "Not accepted",
   ON_SALE: "On sale",
   UNLISTED: "Unlisted",
+  DELETED: "Deleted",
 };
 
 export function StatusBadge({ status }: { status: BookStatus }) {
@@ -87,4 +89,4 @@ export function Pill({ children, tone = "neutral" }: { children: React.ReactNode
   return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ring-1 ring-inset ${cls}`}>{children}</span>;
 }
 
-export const ACCOUNT_STATUS_STYLE = { ACTIVE: "text-emerald-700 dark:text-emerald-400", RESTRICTED: "text-amber-700 dark:text-amber-400", BLOCKED: "text-red-700 dark:text-red-400" } as const;
+export const ACCOUNT_STATUS_STYLE = { ACTIVE: "text-emerald-700 dark:text-emerald-400", RESTRICTED: "text-amber-700 dark:text-amber-400", RESTRICTED_2: "text-orange-700 dark:text-orange-400", BLOCKED: "text-red-700 dark:text-red-400" } as const;

@@ -2,10 +2,11 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireEditor } from "@/lib/guards";
 import { listPool } from "@/lib/submissions";
-import { GENRES, LANGUAGES } from "@/lib/catalog";
+import { LANGUAGES } from "@/lib/catalog";
+import { listGenres } from "@/lib/genres";
 import { ActionForm } from "@/components/ActionForm";
 import { Card, Field, Notice, StatusBadge, btnOutlineCls, inputCls } from "@/components/ui";
-import { addPenNameAction, claimAction, promoteReaderAction, proposeSlotAction, withdrawProposalAction } from "./actions";
+import { addPenNameAction, approveBankAction, claimAction, promoteReaderAction, proposeEventBookAction, proposeSlotAction, transferAuthorAction, transferPenAction, unlockBankAction, withdrawProposalAction } from "./actions";
 import { LIST_LABELS, schedulablePeriods } from "@/lib/homepage";
 import { salesStats } from "@/lib/stats";
 import { reportPeriod } from "@/lib/periods";
@@ -64,7 +65,7 @@ async function Pool({ genre, language }: { genre?: string; language?: string }) 
       <form className="flex flex-wrap gap-2">
         <input type="hidden" name="tab" value="pool" />
         <select name="genre" defaultValue={genre ?? ""} className="rounded-md border border-stone-300 bg-transparent px-2 py-1.5 text-sm dark:border-stone-700">
-          <option value="">All genres</option>{GENRES.map((g) => <option key={g}>{g}</option>)}
+          <option value="">All genres</option>{(await listGenres()).map((g) => <option key={g}>{g}</option>)}
         </select>
         <select name="language" defaultValue={language ?? ""} className="rounded-md border border-stone-300 bg-transparent px-2 py-1.5 text-sm dark:border-stone-700">
           <option value="">All languages</option>{Object.entries(LANGUAGES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -128,9 +129,20 @@ async function MyBooks({ editorId }: { editorId: string }) {
 
 async function MyAuthors({ editorId, isAdmin }: { editorId: string; isAdmin: boolean }) {
   const [authors, editors] = await Promise.all([
-    db.authorProfile.findMany({ where: isAdmin ? {} : { editorId }, include: { user: true, penNames: { include: { editor: { include: { user: true } } } } }, orderBy: { createdAt: "desc" } }),
-    db.editorProfile.findMany({ include: { user: true } }),
+    db.authorProfile.findMany({
+      where: isAdmin ? {} : { OR: [{ editorId }, { penNames: { some: { editorId } } }] },
+      include: { user: { include: { authorDetails: true } }, bank: true, penNames: { include: { editor: { include: { user: true } } } } },
+      orderBy: { createdAt: "desc" },
+    }),
+    db.editorProfile.findMany({ where: { user: { role: { in: ["EDITOR", "ADMIN"] }, status: "ACTIVE" } }, include: { user: true } }),
   ]);
+  const editorSelect = (name: string, exclude?: string | null) => (
+    <select name={name} required defaultValue="" className={inputCls}>
+      <option value="" disabled>Choose editor…</option>
+      {editors.filter((e) => e.id !== exclude).map((e) => <option key={e.id} value={e.id}>{e.user.displayName}</option>)}
+    </select>
+  );
+  const bankRows = (b: NonNullable<(typeof authors)[number]["bank"]>): [string, string][] => [["Holder", b.holder === "TRUSTEE" ? "Trustee" : "Author"], ["Bank", b.bankName], ["Account number", b.accountNumber], ["Account name", b.accountName], ["Account name (English)", b.accountNameEnglish], ["Bank address", b.bankAddress], ["SWIFT", b.swiftCode]];
   return (
     <div className="space-y-6">
       <Card title="Sign a new author">
@@ -140,24 +152,57 @@ async function MyAuthors({ editorId, isAdmin }: { editorId: string; isAdmin: boo
           <Field label="Referral code"><input name="referralCode" placeholder="AA1234" maxLength={6} className={`${inputCls} uppercase`} /></Field>
         </ActionForm>
       </Card>
-      {authors.length === 0 ? <p className="text-sm text-stone-500">No authors assigned to you yet.</p> : authors.map((a) => (
-        <Card key={a.id} title={<>{a.user.displayName} <span className="font-mono text-xs font-normal text-stone-500">{a.internalCode}</span></>}>
-          <p className="mb-2 text-sm text-stone-500">{a.user.email}</p>
-          <ul className="mb-3 space-y-1 text-sm">
-            {a.penNames.map((p) => <li key={p.id}><Link href={`/pen/${p.slug}`} className="underline">{p.name}</Link> <span className="text-stone-500">· editor: {p.editor?.user.displayName ?? "—"}</span></li>)}
-            {a.penNames.length === 0 && <li className="text-stone-500">No pen names yet.</li>}
-          </ul>
-          {a.penNames.length < 5 && (
-            <ActionForm action={addPenNameAction} submitLabel="Add pen name" className="grid gap-2 sm:grid-cols-[1fr_12rem_auto] sm:items-end">
-              <input type="hidden" name="authorId" value={a.id} />
-              <Field label="New pen name"><input name="name" required className={inputCls} /></Field>
-              <Field label="Managed by">
-                <select name="editorId" defaultValue={editorId} className={inputCls}>{editors.map((e) => <option key={e.id} value={e.id}>{e.user.displayName}</option>)}</select>
-              </Field>
-            </ActionForm>
-          )}
-        </Card>
-      ))}
+      {authors.length === 0 ? <p className="text-sm text-stone-500">No authors assigned to you yet.</p> : authors.map((a) => {
+        const mainEditor = a.editorId === editorId || isAdmin;
+        return (
+          <Card key={a.id} title={<>{a.user.displayName} <span className="font-mono text-xs font-normal text-stone-500">{a.internalCode}</span></>}>
+            <p className="mb-3 text-sm text-stone-500">{a.user.email}{a.user.authorDetails && <> · {a.user.authorDetails.legalName} · {a.user.authorDetails.phone}</>}</p>
+            <ul className="mb-4 space-y-2 text-sm">
+              {a.penNames.map((p) => (
+                <li key={p.id} className="flex flex-wrap items-end justify-between gap-2">
+                  <span><Link href={`/pen/${p.slug}`} className="underline">{p.name}</Link> <span className="text-stone-500">· editor: {p.editor?.user.displayName ?? "—"}</span></span>
+                  {(mainEditor || p.editorId === editorId) && (
+                    <ActionForm action={transferPenAction} submitLabel="Move pen name" className="flex flex-wrap items-end gap-2">
+                      <input type="hidden" name="penNameId" value={p.id} />
+                      <div className="w-44">{editorSelect("toEditorId", p.editorId)}</div>
+                    </ActionForm>
+                  )}
+                </li>
+              ))}
+              {a.penNames.length === 0 && <li className="text-stone-500">No pen names yet.</li>}
+            </ul>
+            <div className="grid gap-4 lg:grid-cols-2">
+              {mainEditor && a.penNames.length < 5 && (
+                <ActionForm action={addPenNameAction} submitLabel="Add pen name" className="flex flex-col gap-2">
+                  <input type="hidden" name="authorId" value={a.id} />
+                  <Field label="New pen name"><input name="name" required className={inputCls} /></Field>
+                  <Field label="Managed by"><select name="editorId" defaultValue={editorId} className={inputCls}>{editors.map((e) => <option key={e.id} value={e.id}>{e.user.displayName}</option>)}</select></Field>
+                </ActionForm>
+              )}
+              {mainEditor && (
+                <ActionForm action={transferAuthorAction} submitLabel="Move author to editor" className="flex flex-col gap-2">
+                  <input type="hidden" name="authorId" value={a.id} />
+                  <Field label="Move this author (all pen names and books) to" hint="To balance workload between editors.">{editorSelect("toEditorId", a.editorId)}</Field>
+                </ActionForm>
+              )}
+            </div>
+            {mainEditor && (
+              <div className="mt-5 rounded-lg border border-stone-200 p-4 dark:border-stone-800">
+                <p className="mb-2 text-sm font-semibold">Bank details {a.bank ? <span className={`ml-1 text-xs font-normal ${a.bank.status === "APPROVED" ? "text-emerald-700" : "text-amber-700"}`}>{a.bank.status === "IN_REVIEW" ? "waiting for your review" : a.bank.status.toLowerCase()}</span> : <span className="ml-1 text-xs font-normal text-stone-500">not submitted yet</span>}</p>
+                {a.bank && (
+                  <>
+                    <dl className="mb-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">{bankRows(a.bank).map(([k, v]) => <div key={k}><dt className="inline text-stone-500">{k}: </dt><dd className="inline font-medium">{v}</dd></div>)}</dl>
+                    <div className="flex flex-wrap gap-3">
+                      {a.bank.status === "IN_REVIEW" && <form action={approveBankAction}><input type="hidden" name="authorId" value={a.id} /><button className={btnOutlineCls}>Approve bank details</button></form>}
+                      {a.bank.status !== "UNLOCKED" && <form action={unlockBankAction}><input type="hidden" name="authorId" value={a.id} /><button className="text-sm underline">Unlock for changes</button></form>}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </Card>
+        );
+      })}
     </div>
   );
 }
@@ -168,6 +213,7 @@ async function HomepageProposals({ editorId }: { editorId: string }) {
     db.book.findMany({ where: { editorId, status: "ON_SALE" }, orderBy: { title: "asc" }, select: { id: true, title: true } }),
     db.homepageSlot.findMany({ where: { proposedById: editorId, endsAt: { gt: new Date() } }, orderBy: [{ startsAt: "asc" }, { list: "asc" }], include: { book: { select: { title: true } } } }),
   ]);
+  const events = await db.featureEvent.findMany({ where: { endsAt: { gt: new Date() } }, orderBy: { startsAt: "asc" }, include: { entries: { where: { book: { editorId } }, include: { book: { select: { title: true } } } } } });
   const fmt = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   const label = (start: Date) => { const p = periods.find((x) => x.start.getTime() === start.getTime()) ?? { start, end: start }; return `${fmt(p.start)} – ${fmt(new Date(p.end.getTime() - 1))}`; };
   const statusCls = { PROPOSED: "text-stone-500", APPROVED: "text-green-700", DECLINED: "text-red-700" } as const;
@@ -196,6 +242,25 @@ async function HomepageProposals({ editorId }: { editorId: string }) {
           ))}</ul>
         )}
       </Card>
+      {events.length > 0 && (
+        <Card title="Event features (holidays and specials)">
+          <div className="space-y-5">
+            {events.map((e) => (
+              <div key={e.id} className="rounded-lg border border-stone-200 p-4 dark:border-stone-800">
+                <p className="font-semibold">{e.title} <span className="text-xs font-normal text-stone-500">· {e.startsAt.toLocaleDateString()} – {e.endsAt.toLocaleDateString()}</span></p>
+                {e.subtitle && <p className="text-sm text-stone-500">{e.subtitle}</p>}
+                <ul className="my-2 text-sm">{e.entries.map((x) => <li key={x.id}>{x.book.title} <span className="text-stone-500">· {x.status.toLowerCase()}</span></li>)}</ul>
+                {books.length > 0 && (
+                  <ActionForm action={proposeEventBookAction} submitLabel="Submit book" className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
+                    <input type="hidden" name="eventId" value={e.id} />
+                    <Field label="Book"><select name="bookId" className={inputCls}>{books.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}</select></Field>
+                  </ActionForm>
+                )}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

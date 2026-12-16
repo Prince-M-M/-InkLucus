@@ -15,6 +15,7 @@ import { Stars } from "@/components/Stars";
 import { Card, Field, Notice, StatusBadge, inputCls } from "@/components/ui";
 import { appealAction, buyGiftCardAction, redeemGiftCardAction, transferAction } from "@/app/actions";
 import { topUpAction } from "@/app/wallet/actions";
+import { STORE_APP_NOTICE, inStoreApp } from "@/lib/app-mode";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -39,6 +40,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       {user.role === "AUTHOR" && <Notice>Manage your books in the <Link href="/author" className="underline">author dashboard</Link>.</Notice>}
       {(user.role === "EDITOR" || user.role === "ADMIN") && <Notice>Go to the <Link href="/editor" className="underline">editor dashboard</Link>{user.role === "ADMIN" && <> or <Link href="/admin" className="underline">admin</Link></>}.</Notice>}
       {user.role === "ACCOUNTING" && <Notice>Go to <Link href="/accounting" className="underline">accounting</Link>.</Notice>}
+      {user.role === "MODERATOR" && <Notice>Go to <Link href="/admin" className="underline">moderation</Link>.</Notice>}
       {hasWallet && <Tabs base="/dashboard" tabs={TABS} active={tab} />}
       {(!hasWallet || tab === "overview") && <Overview userId={user.id} role={user.role} />}
       {hasWallet && tab === "library" && <Library userId={user.id} />}
@@ -119,13 +121,14 @@ async function Wallet({ userId }: { userId: string }) {
   ]);
   const providers = enabledProviders();
   const now = new Date();
+  const app = await inStoreApp();
   return (
     <div className="space-y-6">
       <div>
         <p className="text-3xl font-bold tabular-nums">{formatCents(wallet.balanceCents)}</p>
         <p className="text-xs text-stone-500">Wallet funds can only be spent on books, sent to other accounts or turned into gift cards. They can&apos;t be withdrawn.</p>
       </div>
-      <div className="grid gap-6 md:grid-cols-2">
+      {app ? <Notice>{STORE_APP_NOTICE}</Notice> : <div className="grid gap-6 md:grid-cols-2">
         <Card title="Top up">
           {providers.length === 0 ? <p className="text-sm text-stone-500">Online payments aren&apos;t set up yet.</p> : (
             <ActionForm action={topUpAction} submitLabel="Continue to payment">
@@ -142,7 +145,7 @@ async function Wallet({ userId }: { userId: string }) {
         </Card>
         <Card title="Buy a gift card">
           <ActionForm action={buyGiftCardAction} submitLabel="Buy gift card" inlineSuccess>
-            <Field label="Amount" hint="Gift cards are valid for a year."><input name="amount" inputMode="decimal" required placeholder="10.00" className={inputCls} /></Field>
+            <Field label="Amount" hint="Gift cards are valid for 3 years."><input name="amount" inputMode="decimal" required placeholder="10.00" className={inputCls} /></Field>
           </ActionForm>
         </Card>
         <Card title="Redeem a gift card">
@@ -150,7 +153,7 @@ async function Wallet({ userId }: { userId: string }) {
             <Field label="Code"><input name="code" required placeholder="XXXX-XXXX-XXXX-XXXX" autoComplete="off" className={`${inputCls} uppercase`} /></Field>
           </ActionForm>
         </Card>
-      </div>
+      </div>}
       {cards.length > 0 && (
         <Card title="Gift cards you bought">
           <ul className="divide-y divide-stone-200 text-sm dark:divide-stone-800">{cards.map((c) => {
@@ -213,17 +216,17 @@ async function Stats({ userId }: { userId: string }) {
   );
 }
 
-async function AccountStatusPanel({ userId, status, reason, deletionAt }: { userId: string; status: "RESTRICTED" | "BLOCKED"; reason: string | null; deletionAt: Date | null }) {
+async function AccountStatusPanel({ userId, status, reason, deletionAt }: { userId: string; status: "RESTRICTED" | "RESTRICTED_2" | "BLOCKED"; reason: string | null; deletionAt: Date | null }) {
   const appeals = await db.appeal.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 5 });
   const pending = appeals.find((a) => !a.resolved);
   return (
     <section className="space-y-3 rounded-lg border border-red-200 bg-red-50 p-5 text-red-950 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100">
-      <h2 className="font-semibold">{status === "BLOCKED" ? "Your account is blocked" : "Your account is restricted"}</h2>
+      <h2 className="font-semibold">{status === "BLOCKED" ? "Your account is blocked" : status === "RESTRICTED_2" ? "Your account is being closed" : "Your account is restricted"}</h2>
       <p className="text-sm"><b>Reason:</b> {reason}</p>
       <p className="text-sm">
         {status === "BLOCKED"
           ? <>You can&apos;t buy, read paid chapters, comment or review. {deletionAt && <>Unless you appeal, the account will be deleted on <b>{deletionAt.toDateString()}</b>.</>}</>
-          : <>You can still read the books you bought, but you can&apos;t comment, review, like or submit books.</>}
+          : <>You can still read the books you bought and spend your wallet on books, but you can&apos;t add money, comment, review, like or submit books.</>}
       </p>
       {appeals.filter((a) => a.resolved).slice(0, 1).map((a) => <p key={a.id} className="text-sm"><b>Reply to your last appeal:</b> {a.resolution}</p>)}
       {pending ? <p className="text-sm">Your appeal from {pending.createdAt.toDateString()} is waiting for review.</p> : (

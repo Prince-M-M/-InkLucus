@@ -81,7 +81,7 @@ export async function postComment(user: Actor, chapterId: string, body: string, 
 export async function deleteComment(user: Actor, commentId: string) {
   const c = await db.comment.findUnique({ where: { id: commentId }, include: { chapter: { include: { book: { include: { editor: true } } } } } });
   if (!c) throw new DomainError("NOT_FOUND", "Comment not found");
-  const allowed = c.userId === user.id || user.role === "ADMIN" || (user.role === "EDITOR" && c.chapter.book.editor?.userId === user.id);
+  const allowed = c.userId === user.id || user.role === "ADMIN" || user.role === "MODERATOR" || (user.role === "EDITOR" && c.chapter.book.editor?.userId === user.id);
   if (!allowed) throw new DomainError("FORBIDDEN", "You can't delete this comment");
   const replies = await db.comment.count({ where: { parentId: c.id } });
   if (replies > 0) await db.comment.update({ where: { id: c.id }, data: { body: "[deleted]" } });
@@ -92,7 +92,7 @@ export async function deleteComment(user: Actor, commentId: string) {
 export async function deleteReview(user: Actor, reviewId: string) {
   const r = await db.review.findUnique({ where: { id: reviewId }, include: { book: { include: { editor: true } } } });
   if (!r) throw new DomainError("NOT_FOUND", "Review not found");
-  const allowed = r.userId === user.id || user.role === "ADMIN" || (user.role === "EDITOR" && r.book.editor?.userId === user.id);
+  const allowed = r.userId === user.id || user.role === "ADMIN" || user.role === "MODERATOR" || (user.role === "EDITOR" && r.book.editor?.userId === user.id);
   if (!allowed) throw new DomainError("FORBIDDEN", "You can't delete this review");
   await db.review.delete({ where: { id: r.id } });
   return r;

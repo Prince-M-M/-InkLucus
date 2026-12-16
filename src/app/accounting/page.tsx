@@ -5,19 +5,17 @@ import { requireRole } from "@/lib/guards";
 import { formatCents } from "@/lib/money";
 import { editorGross, financeSummary, purchasesByBook } from "@/lib/reports";
 import { reportPeriod } from "@/lib/periods";
-import { periodFor } from "@/lib/homepage";
-import { config } from "@/lib/config";
+import { monthPeriod } from "@/lib/royalties";
+import { royaltyCostPercent } from "@/lib/settings";
 import { ActionForm } from "@/components/ActionForm";
 import { PeriodPicker } from "@/components/PeriodPicker";
 import { StatTile } from "@/components/StatTile";
 import { Tabs, pickTab } from "@/components/Tabs";
 import { Card, Field, btnCls, inputCls } from "@/components/ui";
-import { generateAction, walletAdjustmentAction } from "./actions";
+import { costPercentAction, generateAction, walletAdjustmentAction } from "./actions";
 
 export const metadata: Metadata = { title: "Accounting" };
 const TABS = [["overview", "Overview"], ["royalties", "Author royalties"], ["purchases", "Book purchases"], ["editors", "Editors' gross income"], ["wallets", "Wallets"]] as const;
-const DAY = 86_400_000;
-const fmtDate = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 export default async function Accounting({ searchParams }: { searchParams: Promise<{ tab?: string; period?: string; p?: string; q?: string }> }) {
   const sp = await searchParams;
@@ -66,43 +64,51 @@ async function Overview({ period }: { period: RP }) {
 
 async function Royalties({ p }: { p?: string }) {
   const now = new Date();
-  const current = periodFor(now);
-  const periods = Array.from({ length: 8 }, (_, i) => periodFor(new Date(current.start.getTime() - i * 14 * DAY)));
+  const periods = Array.from({ length: 12 }, (_, i) => monthPeriod(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 15))));
   const active = periods.find((x) => x.start.toISOString() === p) ?? periods[1];
-  const statements = await db.royaltyStatement.findMany({
-    where: { periodStart: active.start },
-    orderBy: { amountCents: "desc" },
-    include: { author: { include: { user: { select: { displayName: true } } } }, _count: { select: { lines: true, adjustments: true } } },
-  });
-  const deduction = config().ROYALTY_COST_DEDUCTION_PERCENT;
+  const [statements, cost] = await Promise.all([
+    db.royaltyStatement.findMany({
+      where: { periodStart: active.start },
+      orderBy: { amountCents: "desc" },
+      include: { author: { include: { user: { select: { displayName: true } }, bank: { select: { status: true } } } }, _count: { select: { lines: true, adjustments: true } } },
+    }),
+    royaltyCostPercent(),
+  ]);
+  const month = (d: Date) => d.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
   return (
     <div className="space-y-6">
-      <p className="text-sm text-stone-500">
-        Each author&apos;s income per two-week period = sales of their books × (100% − {deduction}% costs) × their contract royalty %.
-        Statements are recalculated daily while in draft. Finalise them to show them to authors.
-      </p>
+      <Card title="Platform costs">
+        <p className="mb-3 text-sm text-stone-500">
+          Authors are paid once a month. Each author&apos;s income for a month = sales of their books × (100% − costs %) × their contract royalty %.
+          Costs are currently <b>{cost}%</b>. A change applies to draft statements the next time they are recalculated; final statements keep the % they were calculated with.
+        </p>
+        <ActionForm action={costPercentAction} submitLabel="Save costs %" resetOnSuccess={false} className="grid gap-2 sm:grid-cols-[12rem_auto] sm:items-end">
+          <Field label="Costs (%)"><input name="percent" type="number" min={0} max={90} defaultValue={cost} className={inputCls} /></Field>
+        </ActionForm>
+      </Card>
       <div className="flex flex-wrap gap-2">
         {periods.map((x, i) => (
           <Link key={x.start.toISOString()} href={`/accounting?tab=royalties&p=${x.start.toISOString()}`}
             className={`rounded-full border px-3 py-1 text-xs ${x.start.getTime() === active.start.getTime() ? "border-stone-900 bg-stone-900 text-white dark:border-stone-100 dark:bg-stone-100 dark:text-stone-900" : "border-stone-300 dark:border-stone-700"}`}>
-            {i === 0 ? "Current: " : ""}{fmtDate(x.start)}
+            {i === 0 ? "Current: " : ""}{month(x.start)}
           </Link>
         ))}
       </div>
-      <form action={generateAction}><input type="hidden" name="periodStart" value={active.start.toISOString()} /><button className={btnCls}>Recalculate this period</button></form>
-      {statements.length === 0 ? <p className="text-sm text-stone-500">No statements for {fmtDate(active.start)} – {fmtDate(new Date(active.end.getTime() - 1))}. Recalculate to create them from sales.</p> : (
+      <form action={generateAction}><input type="hidden" name="periodStart" value={active.start.toISOString()} /><button className={btnCls}>Recalculate {month(active.start)}</button></form>
+      {statements.length === 0 ? <p className="text-sm text-stone-500">No statements for {month(active.start)}. Recalculate to create them from sales.</p> : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm tabular-nums">
-            <thead className="text-left text-xs uppercase text-stone-500"><tr><th className="py-1">Author</th><th>ID</th><th>Gross sales</th><th>Income</th><th>Status</th><th /></tr></thead>
+            <thead className="text-left text-xs uppercase text-stone-500"><tr><th className="py-1">Author</th><th>ID</th><th>Gross sales</th><th>Income</th><th>Status</th><th>Bank details</th><th /></tr></thead>
             <tbody>{statements.map((s) => (
               <tr key={s.id} className="border-t border-stone-100 dark:border-stone-900">
                 <td className="py-1.5">{s.author.user.displayName}</td><td className="font-mono text-xs">{s.author.internalCode}</td>
                 <td>{formatCents(s.grossCents)}</td><td className="font-semibold">{formatCents(s.amountCents)}</td>
                 <td className={s.status === "FINAL" ? "text-green-700" : "text-amber-700"}>{s.status.toLowerCase()}{s._count.adjustments > 0 && " · adjusted"}</td>
+                <td className={s.author.bank?.status === "APPROVED" ? "text-green-700" : "text-amber-700"}>{s.author.bank ? s.author.bank.status.toLowerCase().replace("_", " ") : "missing"}</td>
                 <td><Link href={`/accounting/statements/${s.id}`} className="underline">Open</Link></td>
               </tr>
             ))}</tbody>
-            <tfoot><tr className="border-t border-stone-300 font-semibold dark:border-stone-700"><td className="py-1.5" colSpan={2}>Total</td><td>{formatCents(statements.reduce((a, s) => a + s.grossCents, 0))}</td><td>{formatCents(statements.reduce((a, s) => a + s.amountCents, 0))}</td><td colSpan={2} /></tr></tfoot>
+            <tfoot><tr className="border-t border-stone-300 font-semibold dark:border-stone-700"><td className="py-1.5" colSpan={2}>Total</td><td>{formatCents(statements.reduce((a, s) => a + s.grossCents, 0))}</td><td>{formatCents(statements.reduce((a, s) => a + s.amountCents, 0))}</td><td colSpan={3} /></tr></tfoot>
           </table>
         </div>
       )}

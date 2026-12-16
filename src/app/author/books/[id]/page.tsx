@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { requireAuthor } from "@/lib/guards";
 import { ActionForm } from "@/components/ActionForm";
 import { ManuscriptView } from "@/components/ManuscriptView";
+import { FormattedTextarea } from "@/components/FormattedTextarea";
 import { Card, Field, Notice, StatusBadge, inputCls } from "@/components/ui";
 import { addChapterAction } from "@/app/author/actions";
 
@@ -31,14 +32,14 @@ export default async function AuthorBook({ params, searchParams }: { params: Pro
       {book.decisionMessage && <Notice tone={book.status === "REJECTED" ? "warn" : "info"}><b>Message from your editor:</b> {book.decisionMessage}</Notice>}
       {editor && <p className="text-sm">Editor: {editor.user.displayName} · <a className="underline" href={`mailto:${editor.contactEmail}`}>{editor.contactEmail}</a></p>}
 
-      <Card title={`Chapters (${book.chapters.length})`}><ManuscriptView chapters={book.chapters} /></Card>
+      <Card title={`Chapters (${book.chapters.length})`}><ManuscriptView chapters={book.chapters} editable={book.status !== "REJECTED"} back={`/author/books/${book.id}`} /></Card>
 
       {book.status !== "REJECTED" && (
         <Card title="Post a new chapter">
           <ActionForm action={addChapterAction} submitLabel="Post chapter">
             <input type="hidden" name="bookId" value={book.id} />
             <Field label="Chapter title"><input name="title" placeholder={`Chapter ${book.chapters.length + 1}`} className={inputCls} /></Field>
-            <Field label="Text"><textarea name="content" required rows={12} className={inputCls} /></Field>
+            <FormattedTextarea label="New chapter text" name="content" required rows={12} className={inputCls} />
           </ActionForm>
         </Card>
       )}

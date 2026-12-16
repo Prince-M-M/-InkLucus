@@ -11,13 +11,15 @@ import { Toast } from "@/components/Toast";
 import { PwaRegister } from "@/components/PwaRegister";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
+import { AutoCloseMenus } from "@/components/AutoCloseMenus";
+import { Suspense } from "react";
 import "./globals.css";
 
 export function generateMetadata(): Metadata {
   return {
     metadataBase: new URL(config().APP_URL),
     title: { default: "InkLucus · Stories worth reading", template: "%s · InkLucus" },
-    description: "Read, listen to and publish books in English, Shona, Ndebele and more. Pay with EcoCash, OneMoney or card.",
+    description: "Stories without borders. Explore novels, poetry and serials in your heart language. Read anywhere, offline or online, and listen on the go.",
     manifest: "/manifest.webmanifest",
     icons: { icon: [{ url: "/favicon.ico", sizes: "any" }, { url: "/icon-192.png", type: "image/png", sizes: "192x192" }], apple: "/apple-touch-icon.png" },
     openGraph: { siteName: "InkLucus", type: "website", images: [{ url: "/brand/logo-square.png", width: 512, height: 512 }] },
@@ -44,6 +46,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <SiteFooter />
         <Toast payload={flashPayload} />
         <PwaRegister />
+        <Suspense fallback={null}><AutoCloseMenus /></Suspense>
       </body>
     </html>
   );

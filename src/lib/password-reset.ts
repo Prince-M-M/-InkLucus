@@ -36,3 +36,22 @@ export async function resetPassword(token: string, newPassword: string, now = ne
   if (used.count !== 1) throw new DomainError("INVALID", "This reset link has already been used.");
   await db.user.update({ where: { id: row.userId }, data: { passwordHash, sessionVersion: { increment: 1 } } });
 }
+
+/**
+ * For staff helping a user who can't receive email: a single-use reset link (valid 24 hours)
+ * to send them privately, e.g. by WhatsApp. Recorded in the account history.
+ */
+export async function createResetLinkFor(actorId: string, targetId: string, now = new Date()) {
+  const { requireModerator, canModerate, logEvent } = await import("./moderation");
+  const actor = await requireModerator(actorId);
+  const user = await db.user.findUnique({ where: { id: targetId } });
+  if (!user || user.deletedAt) throw new DomainError("NOT_FOUND", "User not found");
+  if (!canModerate(actor, user)) throw new DomainError("FORBIDDEN", "You can't create a reset link for this account");
+  const token = randomBytes(32).toString("base64url");
+  await db.$transaction([
+    db.passwordResetToken.deleteMany({ where: { userId: user.id } }),
+    db.passwordResetToken.create({ data: { userId: user.id, tokenHash: sha256(token), expiresAt: new Date(now.getTime() + 24 * TTL_MS) } }),
+  ]);
+  await logEvent(user.id, actorId, "RESET_LINK_CREATED", "Password reset link created by staff");
+  return `${config().APP_URL}/reset-password?token=${token}`;
+}

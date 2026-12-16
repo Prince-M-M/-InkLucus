@@ -44,7 +44,7 @@ export const currentUser = cache(async () => {
     const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
     if (typeof payload.sub !== "string") return null;
     const user = await db.user.findUnique({ where: { id: payload.sub }, include: { authorProfile: true, editorProfile: true } });
-    if (!user || user.sessionVersion !== payload.v || user.email.endsWith("@deleted.invalid")) return null;
+    if (!user || user.sessionVersion !== payload.v || user.deletedAt || user.email.endsWith("@deleted.invalid")) return null;
     return user;
   } catch {
     return null;

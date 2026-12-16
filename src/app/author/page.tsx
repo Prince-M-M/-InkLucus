@@ -8,10 +8,12 @@ import { formatCents } from "@/lib/money";
 import { Tabs, pickTab } from "@/components/Tabs";
 import { StatTile } from "@/components/StatTile";
 import { Stars } from "@/components/Stars";
-import { Card, StatusBadge, btnCls } from "@/components/ui";
+import { Card, Field, Notice, StatusBadge, btnCls, inputCls } from "@/components/ui";
+import { ActionForm } from "@/components/ActionForm";
+import { bankDetailsAction, penBioAction } from "./actions";
 
 export const metadata: Metadata = { title: "Author dashboard" };
-const TABS = [["books", "Books"], ["stats", "Statistics"], ["income", "Income"]] as const;
+const TABS = [["books", "Books"], ["about", "About the author"], ["stats", "Statistics"], ["income", "Income"], ["bank", "Bank details"]] as const;
 
 export default async function AuthorDashboard({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const tab = pickTab(TABS, (await searchParams).tab);
@@ -44,6 +46,8 @@ export default async function AuthorDashboard({ searchParams }: { searchParams: 
       {tab === "books" && <Books userId={user.id} authorId={author.id} />}
       {tab === "stats" && <Stats authorId={author.id} />}
       {tab === "income" && <Income authorId={author.id} />}
+      {tab === "about" && <About authorId={author.id} />}
+      {tab === "bank" && <Bank authorId={author.id} />}
     </div>
   );
 }
@@ -124,8 +128,8 @@ async function Income({ authorId }: { authorId: string }) {
   const fmt = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   return (
     <div className="space-y-6">
-      <StatTile label="Total income" value={formatCents(inc.totalCents)} hint="Your profit share under your contracts, settled every two weeks." />
-      {inc.statements.length === 0 ? <p className="text-sm text-stone-500">No settled statements yet. Statements appear here once accounting finalises each two-week period.</p> : inc.statements.map((st) => (
+      <StatTile label="Total income" value={formatCents(inc.totalCents)} hint="Your profit share under your contracts, paid monthly." />
+      {inc.statements.length === 0 ? <p className="text-sm text-stone-500">No settled statements yet. Statements appear here once accounting finalises each month.</p> : inc.statements.map((st) => (
         <Card key={st.id} title={`${fmt(st.periodStart)} – ${fmt(new Date(st.periodEnd.getTime() - 1))}: ${formatCents(st.amountCents)}`}>
           <table className="w-full text-sm tabular-nums">
             <thead className="text-left text-xs uppercase text-stone-500"><tr><th className="py-1">Book</th><th>Copies</th><th>Sales</th><th>Your share</th><th>Income</th></tr></thead>
@@ -136,6 +140,60 @@ async function Income({ authorId }: { authorId: string }) {
           </table>
         </Card>
       ))}
+    </div>
+  );
+}
+
+async function About({ authorId }: { authorId: string }) {
+  const pens = await db.penName.findMany({ where: { authorId }, orderBy: { createdAt: "asc" } });
+  if (pens.length === 0) return <p className="text-sm text-stone-500">Your editor sets up your pen names with you. Once you have one, you can introduce yourself to readers here.</p>;
+  return (
+    <div className="space-y-6">
+      <p className="text-sm text-stone-500">Introduce yourself to your readers. This appears on your public pen name page. You can write a different introduction for each pen name.</p>
+      {pens.map((p) => (
+        <Card key={p.id} title={<>{p.name} <Link href={`/pen/${p.slug}`} className="ml-2 text-xs font-normal underline">View page</Link></>}>
+          <ActionForm action={penBioAction} submitLabel="Save" resetOnSuccess={false}>
+            <input type="hidden" name="penNameId" value={p.id} />
+            <Field label="About the author" hint="Up to 2000 characters."><textarea name="bio" rows={5} maxLength={2000} defaultValue={p.bio ?? ""} className={inputCls} /></Field>
+          </ActionForm>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+async function Bank({ authorId }: { authorId: string }) {
+  const bank = await db.bankDetails.findUnique({ where: { authorId } });
+  const locked = bank && bank.status !== "UNLOCKED";
+  const rows: [string, string][] = bank ? [["Account holder", bank.holder === "TRUSTEE" ? "Trustee" : "Me"], ["Beneficiary bank", bank.bankName], ["Account number", bank.accountNumber], ["Account name", bank.accountName], ["Account name (in English)", bank.accountNameEnglish], ["Bank address (in English)", bank.bankAddress], ["SWIFT code", bank.swiftCode]] : [];
+  return (
+    <div className="space-y-6">
+      <p className="text-sm text-stone-500">Where your royalties are paid. Once submitted, your details are locked and your editor checks them. If you change banks later, ask your editor to unlock this page.</p>
+      {bank?.status === "IN_REVIEW" && <Notice>Submitted on {bank.submittedAt.toLocaleDateString()}. Your editor is reviewing your details.</Notice>}
+      {bank?.status === "APPROVED" && <Notice tone="success">Approved on {bank.reviewedAt?.toLocaleDateString()}. Accounting uses these details to pay you.</Notice>}
+      {bank?.status === "UNLOCKED" && <Notice tone="warn">Your editor unlocked your details. Make your changes and submit them again for review.</Notice>}
+      {locked ? (
+        <Card title="Your bank details">
+          <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">{rows.map(([k, v]) => <div key={k}><dt className="text-xs uppercase text-stone-500">{k}</dt><dd className="font-medium">{v}</dd></div>)}</dl>
+        </Card>
+      ) : (
+        <Card title={bank ? "Update your bank details" : "Add your bank details"}>
+          <ActionForm action={bankDetailsAction} submitLabel="Submit for review">
+            <fieldset className="flex flex-wrap gap-4 text-sm"><legend className="mb-1 font-medium">Whose account is it?</legend>
+              <label className="flex items-center gap-2"><input type="radio" name="holder" value="AUTHOR" defaultChecked={bank?.holder !== "TRUSTEE"} /> My own account</label>
+              <label className="flex items-center gap-2"><input type="radio" name="holder" value="TRUSTEE" defaultChecked={bank?.holder === "TRUSTEE"} /> A trustee&apos;s account (enter the trustee&apos;s name below)</label>
+            </fieldset>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Beneficiary bank (in English)"><input name="bankName" required defaultValue={bank?.bankName} placeholder="East Africa Bank" className={inputCls} /></Field>
+              <Field label="Account number"><input name="accountNumber" required defaultValue={bank?.accountNumber} autoComplete="off" className={inputCls} /></Field>
+              <Field label="Account name" hint="Exactly as the bank has it"><input name="accountName" required defaultValue={bank?.accountName} className={inputCls} /></Field>
+              <Field label="Account name (in English)"><input name="accountNameEnglish" required defaultValue={bank?.accountNameEnglish} className={inputCls} /></Field>
+              <Field label="Bank address (in English)"><input name="bankAddress" required defaultValue={bank?.bankAddress} className={inputCls} /></Field>
+              <Field label="SWIFT code" hint="8 or 11 characters"><input name="swiftCode" required maxLength={11} defaultValue={bank?.swiftCode} className={`${inputCls} uppercase`} /></Field>
+            </div>
+          </ActionForm>
+        </Card>
+      )}
     </div>
   );
 }

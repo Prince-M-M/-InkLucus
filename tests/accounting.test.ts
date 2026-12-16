@@ -27,7 +27,7 @@ describe("royalty formula", () => {
   });
 });
 
-describe("biweekly statements", () => {
+describe("monthly statements", () => {
   it("are generated from sales in the period, idempotently, and lock when final", async () => {
     const { book, author } = await makeBook({ royalty: 40 });
     const other = await makeBook({ royalty: 50 });
@@ -45,7 +45,7 @@ describe("biweekly statements", () => {
     const st = await db.royaltyStatement.findUniqueOrThrow({ where: { authorId_periodStart: { authorId: author.id, periodStart: period.start } }, include: { lines: true } });
     expect([st.grossCents, st.amountCents, st.lines.length, st.lines[0].copies]).toEqual([750, 300, 1, 2]);
 
-    await expect(addAdjustment(r.id, st.id, 100, "bonus")).rejects.toThrow(/Accounting only/);
+    await expect(addAdjustment(r.id, st.id, 100, "bonus")).rejects.toThrow(/Accounting and admins only/);
     await expect(addAdjustment(acct.id, st.id, 100, "")).rejects.toThrow(/Explain/);
     await addAdjustment(acct.id, st.id, -50, "Refund for duplicate purchase");
     expect((await db.royaltyStatement.findUniqueOrThrow({ where: { id: st.id } })).amountCents).toBe(250);
@@ -99,16 +99,18 @@ describe("finance reports", () => {
     expect(rows[0]).toMatchObject({ code: book.code, copies: 1, textCents: 300, totalCents: 300, hasContract: true });
   });
 
-  it("wallet adjustments are accounting-only, noted, and can't overdraw", async () => {
-    const r = await makeUser(), acct = await makeUser("ACCOUNTING"), admin = await makeUser("ADMIN");
+  it("wallet adjustments are for accounting and admins, noted, and can't overdraw", async () => {
+    const r = await makeUser(), acct = await makeUser("ACCOUNTING"), admin = await makeUser("ADMIN"), editor = await makeUser("EDITOR");
     await fund(r.id, 100);
-    await expect(adjustWallet(admin.id, r.id, 100, "x")).rejects.toThrow(/Accounting only/);
+    await expect(adjustWallet(editor.id, r.id, 100, "x")).rejects.toThrow(/Accounting and admins only/);
+    await adjustWallet(admin.id, r.id, 100, "Admin correction");
+    await adjustWallet(admin.id, r.id, -100, "Undo admin correction");
     await expect(adjustWallet(acct.id, r.id, 100, " ")).rejects.toThrow(/note/);
     await expect(adjustWallet(acct.id, r.id, -500, "fix")).rejects.toThrow(/lower/);
     await adjustWallet(acct.id, r.id, 250, "Paynow payment confirmed manually");
     const w = await db.wallet.findUniqueOrThrow({ where: { userId: r.id }, include: { entries: true } });
     expect(w.balanceCents).toBe(350);
-    expect(w.entries.find((e) => e.type === "ADJUSTMENT")).toMatchObject({ createdById: acct.id, note: "Paynow payment confirmed manually" });
+    expect(w.entries.find((e) => e.type === "ADJUSTMENT" && e.createdById === acct.id)).toMatchObject({ createdById: acct.id, note: "Paynow payment confirmed manually" });
   });
 });
 

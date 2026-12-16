@@ -36,3 +36,15 @@ export async function topUp(page: Page, amount: string) {
 
 /** Success messages appear as a toast. */
 export const toast = (page: Page, text: string | RegExp) => expect(page.getByRole("status").filter({ hasText: text })).toBeVisible();
+
+/** The personal details and book size the submission form asks for. */
+export async function fillAuthorDetails(page: Page, words = "60000") {
+  await page.getByLabel("Legal name (as on your ID)").fill("Chipo Moyo");
+  await page.getByLabel("Date of birth").fill("1994-03-12");
+  await page.getByLabel("Nationality").fill("Zimbabwean");
+  await page.getByLabel("Contact telephone").fill("+263 77 123 4567");
+  await page.getByLabel("Type of ID").selectOption("National ID");
+  await page.getByLabel("ID number").fill("63-123456-A-42");
+  await page.getByLabel("Mailing address").fill("12 Samora Machel Ave, Harare");
+  await page.getByLabel("Estimated size (words)").fill(words);
+}

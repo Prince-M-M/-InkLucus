@@ -16,7 +16,7 @@ export function AuthShell({ title, subtitle, children, aside }: { title: string;
             </>
           )}
         </div>
-        <p className="relative text-xs text-stone-500">English · ChiShona · isiNdebele</p>
+        <p className="relative text-xs text-stone-500">Stories from the heart language</p>
       </div>
       <div className="p-8 sm:p-10">
         <h1 className="font-display text-3xl font-semibold tracking-tight">{title}</h1>

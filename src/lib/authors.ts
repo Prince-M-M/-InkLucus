@@ -59,3 +59,12 @@ export async function assertCanManageAuthor(actor: { role: string; editorProfile
     throw new DomainError("FORBIDDEN", "This author is not assigned to you");
   }
 }
+
+/** Authors write the "about the author" text shown on each of their pen name pages. */
+export async function updatePenNameBio(userId: string, penNameId: string, bio: string) {
+  const pen = await db.penName.findUnique({ where: { id: penNameId }, include: { author: true } });
+  if (!pen || pen.author.userId !== userId) throw new DomainError("FORBIDDEN", "That pen name isn't yours");
+  const text = bio.trim();
+  if (text.length > 2000) throw new DomainError("INVALID", "Keep it under 2000 characters");
+  return db.penName.update({ where: { id: penNameId }, data: { bio: text || null } });
+}

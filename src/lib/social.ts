@@ -6,7 +6,7 @@ const PLATFORMS = ["discord", "facebook", "whatsapp", "telegram", "instagram", "
 
 async function requireAdmin(actorId: string) {
   const a = await db.user.findUnique({ where: { id: actorId } });
-  if (!a || a.role !== "ADMIN") throw new DomainError("FORBIDDEN", "Admins only");
+  if (!a || (a.role !== "ADMIN" && a.role !== "MODERATOR")) throw new DomainError("FORBIDDEN", "Admins and moderators only");
 }
 
 export async function addSocialLink(actorId: string, data: { audience: Role; platform: string; label: string; url: string }) {

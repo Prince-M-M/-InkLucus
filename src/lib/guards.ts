@@ -17,6 +17,11 @@ export async function requireRole(...roles: Role[]) {
   return user;
 }
 
+/** Admin area: admins and moderators (moderators have no finance or editing access). */
+export async function requireAdminArea() {
+  return requireRole("ADMIN", "MODERATOR");
+}
+
 /** Editors, and admins acting as editors (an editor profile is created for admins on first use). */
 export async function requireEditor() {
   const user = await requireRole("EDITOR", "ADMIN");

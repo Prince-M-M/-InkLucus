@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Logo } from "./Logo";
-import { GENRES } from "@/lib/catalog";
+import { listGenres } from "@/lib/genres";
 
-export function SiteFooter() {
+export async function SiteFooter() {
+  const genres = await listGenres();
   const col = "space-y-2.5 text-sm";
   const head = "mb-4 text-xs font-semibold uppercase tracking-[0.16em] text-gold-400";
   const a = "text-stone-300 transition hover:text-white";
@@ -12,7 +13,7 @@ export function SiteFooter() {
         <div className="max-w-sm">
           <span className="text-white"><Logo onDark /></span>
           <p className="mt-4 text-sm leading-relaxed text-stone-400">
-            Stories from Zimbabwe, Africa and beyond, in English, Shona and Ndebele. Read online or offline, listen, and support the authors who write them.
+            A home for unforgettable stories. Read novels, poetry and serials in your heart language. Enjoy them online or offline, listen on the go, and support the authors who bring them to life.
           </p>
           <p className="mt-4 text-xs text-stone-500">Pay with EcoCash, OneMoney or card.</p>
         </div>
@@ -21,7 +22,7 @@ export function SiteFooter() {
           <ul className={col}>
             <li><Link className={a} href="/browse">All books</Link></li>
             <li><Link className={a} href="/new">New releases</Link></li>
-            {GENRES.slice(0, 4).map((g) => <li key={g}><Link className={a} href={`/browse?genre=${encodeURIComponent(g)}`}>{g}</Link></li>)}
+            {genres.slice(0, 4).map((g) => <li key={g}><Link className={a} href={`/browse?genre=${encodeURIComponent(g)}`}>{g}</Link></li>)}
           </ul>
         </div>
         <div>
@@ -44,7 +45,7 @@ export function SiteFooter() {
       <div className="border-t border-white/10">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-5 text-xs text-stone-500 sm:px-6">
           <span>© {new Date().getFullYear()} InkLucus. All rights reserved.</span>
-          <span>English · ChiShona · isiNdebele</span>
+          <span>Stories from the heart language</span>
         </div>
       </div>
     </footer>

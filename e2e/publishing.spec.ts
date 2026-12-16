@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { login, register, toast, uniqueEmail } from "./helpers";
+import { fillAuthorDetails, login, register, toast, uniqueEmail } from "./helpers";
 
 test("submission → editor review → accept → pen name → publish → author posts a chapter", async ({ browser }) => {
   const title = `Mvura ${Date.now()}`;
@@ -13,6 +13,7 @@ test("submission → editor review → accept → pen name → publish → autho
   await w.getByLabel("Language").selectOption("sn");
   await w.getByLabel("Drama").check();
   await w.getByLabel("Manuscript").fill("# Chapter 1: Kuoma\nThe fields were dry.\n\n# Chapter 2: Makore\nClouds gathered.\n\n# Chapter 3: Mvura\nIt rained.");
+  await fillAuthorDetails(w);
   await w.getByLabel("Referral code (optional)").fill("aa1234");
   await w.getByLabel(/This is my original work/).check();
   await w.getByRole("button", { name: "Submit book" }).click();
@@ -26,7 +27,7 @@ test("submission → editor review → accept → pen name → publish → autho
   await e.waitForURL("**/editor/books/**");
   const bookUrl = e.url();
   await e.locator("summary", { hasText: "Chapter 2: Makore" }).click();
-  await expect(e.getByText("Clouds gathered.")).toBeVisible();
+  await expect(e.getByRole("paragraph").filter({ hasText: "Clouds gathered." })).toBeVisible();
   await e.getByRole("radio", { name: "Accept" }).check();
   await e.getByLabel(/Message to the submitter/).fill("Welcome! Let's talk contracts.");
   await e.getByRole("button", { name: "Send decision" }).click();
@@ -67,7 +68,7 @@ test("submission → editor review → accept → pen name → publish → autho
   await w.getByRole("link", { name: title }).click();
   await expect(w.getByText("Welcome! Let's talk contracts.")).toBeVisible();
   await w.getByLabel("Chapter title").fill("Chapter 4: Kukohwa");
-  await w.getByLabel("Text").fill("The harvest came.");
+  await w.getByLabel("New chapter text").fill("The harvest came.");
   await w.getByRole("button", { name: "Post chapter" }).click();
   await expect(w.getByText("4. Chapter 4: Kukohwa")).toBeVisible();
   await w.goto("/author?tab=stats");
@@ -85,6 +86,7 @@ test("editor can pass a submission back to the pool with new genres", async ({ b
   await w.getByLabel("Synopsis").fill("A detective story set in Bulawayo with plenty of twists.");
   await w.getByLabel("Romance").check();
   await w.getByLabel("Manuscript").fill("# One\nA body by the river.");
+  await fillAuthorDetails(w, "45000");
   await w.getByLabel(/This is my original work/).check();
   await w.getByRole("button", { name: "Submit book" }).click();
   await w.waitForURL("**/dashboard?submitted=1");

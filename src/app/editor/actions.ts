@@ -9,10 +9,14 @@ import { addPenName, assertCanManageAuthor, promoteToAuthor } from "@/lib/author
 import { DomainError } from "@/lib/errors";
 import { dollarsToCents, flash, int, list, optStr, runAction, str, type FormState } from "@/lib/form";
 import type { MediaKind } from "@prisma/client";
-import { addMedia, linkEdition, removeMedia, setMediaPricing, unlinkEdition, updateBookDetails } from "@/lib/media";
-import { GENRES, LANGUAGES } from "@/lib/catalog";
+import { addMedia, linkEdition, removeMedia, setMediaItemPrice, setMediaPricing, unlinkEdition, updateBookDetails } from "@/lib/media";
+import { LANGUAGES } from "@/lib/catalog";
+import { listGenres } from "@/lib/genres";
 import { deleteUpload, saveCover } from "@/lib/uploads";
 import { LIMITS, rateLimit } from "@/lib/rate-limit";
+import { deleteBook, deleteChapter, transferAuthor, transferPenName } from "@/lib/editorial";
+import { approveBankDetails, unlockBankDetails } from "@/lib/bank";
+import { proposeEventBook } from "@/lib/events";
 
 export async function claimAction(form: FormData) {
   const { editor } = await requireEditor();
@@ -139,7 +143,17 @@ export async function addMediaAction(_: FormState, form: FormData): Promise<Form
   const { user } = await requireEditor();
   const bookId = str(form, "bookId");
   const kind = (str(form, "kind") === "VIDEO" ? "VIDEO" : "AUDIO") as MediaKind;
-  return runAction(() => addMedia(user, bookId, kind, str(form, "title"), str(form, "url")), "Track added.", `/editor/books/${bookId}`);
+  const price = str(form, "price") ? dollarsToCents(str(form, "price")) : null;
+  if (price != null && Number.isNaN(price)) return { error: "Prices must look like 0.99" };
+  return runAction(() => addMedia(user, bookId, kind, str(form, "title"), str(form, "url"), price), "Track added.", `/editor/books/${bookId}`);
+}
+
+export async function mediaItemPriceAction(_: FormState, form: FormData): Promise<FormState> {
+  const { user } = await requireEditor();
+  const bookId = str(form, "bookId");
+  const price = str(form, "price") ? dollarsToCents(str(form, "price")) : null;
+  if (price != null && Number.isNaN(price)) return { error: "Prices must look like 0.99" };
+  return runAction(() => setMediaItemPrice(user, str(form, "mediaId"), price), "Episode price saved.", `/editor/books/${bookId}`);
 }
 
 export async function removeMediaAction(form: FormData) {
@@ -155,7 +169,8 @@ export async function mediaPricingAction(_: FormState, form: FormData): Promise<
   const audio = price("audioPrice"), video = price("videoPrice");
   if (Number.isNaN(audio ?? 0) || Number.isNaN(video ?? 0)) return { error: "Prices must look like 4.99" };
   const discount = str(form, "discount") ? int(form, "discount") : 0;
-  return runAction(() => setMediaPricing(user, bookId, { audioPriceCents: audio, videoPriceCents: video, videoDiscountPercentForOwners: discount }), "Prices saved.", `/editor/books/${bookId}`);
+  const authorDiscount = str(form, "authorDiscount") ? int(form, "authorDiscount") : 0;
+  return runAction(() => setMediaPricing(user, bookId, { audioPriceCents: audio, videoPriceCents: video, videoDiscountPercentForOwners: discount, authorMediaDiscountPercent: authorDiscount }), "Prices saved.", `/editor/books/${bookId}`);
 }
 
 export async function linkEditionAction(_: FormState, form: FormData): Promise<FormState> {
@@ -173,9 +188,54 @@ export async function unlinkEditionAction(form: FormData) {
 export async function bookDetailsAction(_: FormState, form: FormData): Promise<FormState> {
   const { user } = await requireEditor();
   const bookId = str(form, "bookId");
+  const genres = await listGenres();
   return runAction(
-    () => updateBookDetails(user, bookId, { title: str(form, "title"), synopsis: str(form, "synopsis"), genres: list(form, "genres"), ageRating: str(form, "ageRating"), language: str(form, "language") }, { genres: GENRES, languages: Object.keys(LANGUAGES) }),
+    () => updateBookDetails(user, bookId, { title: str(form, "title"), synopsis: str(form, "synopsis"), genres: list(form, "genres"), ageRating: str(form, "ageRating"), language: str(form, "language") }, { genres, languages: Object.keys(LANGUAGES) }),
     "Book details saved.",
     `/editor/books/${bookId}`,
   );
+}
+
+
+export async function deleteBookAction(_: FormState, form: FormData): Promise<FormState> {
+  const { user } = await requireEditor();
+  if (str(form, "confirm") !== "DELETE") return { error: "Type DELETE to confirm" };
+  const res = await runAction(() => deleteBook(user, str(form, "bookId"), str(form, "reason")), "Book deleted. It is no longer on the site; its sales records are kept.", "/editor");
+  if (res?.error) return res;
+  redirect("/editor?tab=books");
+}
+
+export async function deleteChapterAction(_: FormState, form: FormData): Promise<FormState> {
+  const { user } = await requireEditor();
+  const bookId = str(form, "bookId");
+  return runAction(() => deleteChapter(user, bookId, int(form, "number")), "Chapter deleted and the following chapters renumbered.", `/editor/books/${bookId}`);
+}
+
+export async function transferAuthorAction(_: FormState, form: FormData): Promise<FormState> {
+  const { user } = await requireEditor();
+  return runAction(() => transferAuthor(user, str(form, "authorId"), str(form, "toEditorId")), "Author moved to the new editor, with their pen names and books.", "/editor");
+}
+
+export async function transferPenAction(_: FormState, form: FormData): Promise<FormState> {
+  const { user } = await requireEditor();
+  return runAction(() => transferPenName(user, str(form, "penNameId"), str(form, "toEditorId")), "Pen name moved to the new editor, with its books.", "/editor");
+}
+
+export async function approveBankAction(form: FormData) {
+  const { user } = await requireEditor();
+  await approveBankDetails(user, str(form, "authorId")).catch(() => undefined);
+  await flash("Bank details approved.");
+  redirect("/editor?tab=authors");
+}
+
+export async function unlockBankAction(form: FormData) {
+  const { user } = await requireEditor();
+  await unlockBankDetails(user, str(form, "authorId"), optStr(form, "note")).catch(() => undefined);
+  await flash("Bank details unlocked. The author can now edit and resubmit them.");
+  redirect("/editor?tab=authors");
+}
+
+export async function proposeEventBookAction(_: FormState, form: FormData): Promise<FormState> {
+  const { user } = await requireEditor();
+  return runAction(() => proposeEventBook(user, str(form, "eventId"), str(form, "bookId")), "Submitted. An admin will review it.", "/editor");
 }

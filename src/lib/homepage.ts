@@ -13,7 +13,11 @@ export const LIST_LABELS: Record<HomepageList, string> = {
   POPULAR: "Popular",
   BEST_SELLING: "Best Selling",
   FEATURED_LANGUAGE: "Featured language",
+  SPLASH: "Splash (home page hero, 3 books)",
 };
+
+/** How many approved books each list can show per period. */
+export const MAX_APPROVED: Record<HomepageList, number> = { EDITORS_PICKS: 12, POPULAR: 12, BEST_SELLING: 12, FEATURED_LANGUAGE: 12, SPLASH: 3 };
 
 export type Period = { start: Date; end: Date };
 
@@ -74,7 +78,7 @@ export async function reviewSlot(adminId: string, slotId: string, approve: boole
       const approved = await tx.homepageSlot.count({
         where: { list: slot.list, startsAt: slot.startsAt, status: "APPROVED", language: slot.language, id: { not: slot.id } },
       });
-      if (approved >= MAX_APPROVED_PER_LIST) throw new DomainError("LIMIT", `A list can show at most ${MAX_APPROVED_PER_LIST} books per period`);
+      if (approved >= MAX_APPROVED[slot.list]) throw new DomainError("LIMIT", `This list can show at most ${MAX_APPROVED[slot.list]} books per period`);
     }
     return tx.homepageSlot.update({ where: { id: slotId }, data: { status: approve ? "APPROVED" : "DECLINED", approvedById: approve ? adminId : null } });
   });

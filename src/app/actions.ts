@@ -9,6 +9,7 @@ import { can } from "@/lib/rbac";
 import { flagUser, submitAppeal } from "@/lib/moderation";
 import { deleteComment, deleteReview, postComment, saveReview, toggleLike, toggleWishlist } from "@/lib/engagement";
 import { LIMITS, rateLimit } from "@/lib/rate-limit";
+import { STORE_APP_NOTICE, inStoreApp } from "@/lib/app-mode";
 
 export type { FormState };
 
@@ -18,7 +19,9 @@ async function requireUser() {
   return user;
 }
 
+/** Wallet actions that move money or buy content: not offered inside the store apps. */
 async function walletUser() {
+  if (await inStoreApp()) throw new DomainError("APP", STORE_APP_NOTICE);
   const user = await requireUser();
   if (!can(user, "wallet:use")) throw new DomainError("FORBIDDEN", "Your account can't use a wallet.");
   return user;
@@ -45,7 +48,8 @@ export async function buyMediaAction(_: FormState, form: FormData): Promise<Form
   return guard(async () => {
     const user = await walletUser();
     const kind = str(form, "kind") === "VIDEO" ? "VIDEO" : "AUDIO";
-    return runAction(() => purchaseMedia(user.id, str(form, "bookId"), kind), kind === "AUDIO" ? "Audiobook unlocked." : "Video unlocked.");
+    const itemId = str(form, "mediaItemId") || undefined;
+    return runAction(() => purchaseMedia(user.id, str(form, "bookId"), kind, itemId), itemId ? "Episode unlocked." : kind === "AUDIO" ? "Audiobook unlocked." : "Video unlocked.");
   });
 }
 

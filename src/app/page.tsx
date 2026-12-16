@@ -3,6 +3,8 @@ import { BookCard, BookRow, SectionHeading } from "@/components/BookCard";
 import { btnGoldCls } from "@/components/ui";
 import { activeLanguages, bestSellingBooks, featuredInLanguage, genreCounts, homepageList, newBooks, popularBooks } from "@/lib/catalog";
 import { db } from "@/lib/db";
+import { currentUser } from "@/lib/auth";
+import { activeEventsFor } from "@/lib/events";
 
 export const dynamic = "force-dynamic"; // curated lists shuffle on every visit
 
@@ -14,7 +16,10 @@ const GENRE_TINT: Record<string, string> = {
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ lang?: string }> }) {
   const { lang } = await searchParams;
-  const [picks, popular, best, fresh, languages, genres, stats] = await Promise.all([
+  const user = await currentUser();
+  const [splash, events, picks, popular, best, fresh, languages, genres, stats] = await Promise.all([
+    homepageList("SPLASH"),
+    activeEventsFor(user),
     homepageList("EDITORS_PICKS"),
     homepageList("POPULAR"),
     homepageList("BEST_SELLING"),
@@ -28,7 +33,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
   const picksList = picks.length ? picks : fresh;
   const activeLang = languages.find((l) => l.code === lang)?.code ?? languages.find((l) => l.code === "sn")?.code ?? languages[0]?.code;
   const featured = activeLang ? await featuredInLanguage(activeLang) : [];
-  const hero = [...new Map([...picksList, ...fresh, ...popularList].filter((b) => b.coverUrl).map((b) => [b.code, b])).values()].slice(0, 3);
+  // The three "splash" books are chosen by admins each period; until then, use the curated lists.
+  const hero = [...new Map([...splash, ...picksList, ...fresh, ...popularList].filter((b) => b.coverUrl).map((b) => [b.code, b])).values()].slice(0, 3);
 
   return (
     <div className="-mt-8 sm:-mt-10">
@@ -38,12 +44,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
         <div aria-hidden className="absolute -bottom-40 right-0 h-[28rem] w-[28rem] rounded-full bg-indigo-500/10 blur-3xl" />
         <div className="relative mx-auto grid max-w-[77rem] items-center gap-12 py-16 sm:py-20 lg:grid-cols-[1.1fr_1fr]">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-gold-400">African stories · Your language</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-gold-400">Great stories · Your language</p>
             <h1 className="mt-4 font-display text-4xl font-semibold leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">
-              Stories worth <span className="italic text-gold-300">staying up</span> for.
+              Stories <span className="italic text-gold-300">Without</span> Borders.
             </h1>
             <p className="mt-5 max-w-xl text-lg leading-relaxed text-stone-300">
-              Read novels, poetry and serials by Zimbabwean and African authors in English, Shona and Ndebele. Start free, read offline, listen on the go.
+              Explore captivating novels, poetry and serials in your heart language. Read anywhere, anytime. Start free, read offline, listen on the go.
             </p>
             <form action="/browse" role="search" className="mt-8 flex max-w-lg gap-2 rounded-xl bg-white/10 p-1.5 ring-1 ring-white/15 backdrop-blur">
               <input name="q" aria-label="Search books" placeholder="Search titles or pen names…" className="min-w-0 flex-1 bg-transparent px-3 py-2 text-white placeholder:text-stone-400 focus:outline-none" />
@@ -83,6 +89,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
           </div>
         ))}
       </section>
+
+      {/* Seasonal events (holidays, competitions): only shown while an event is running */}
+      {events.map((e) => (
+        <section key={e.id} className="my-6 rounded-2xl bg-gradient-to-br from-gold-50 to-stone-100 px-4 ring-1 ring-gold-200 sm:px-6 dark:from-stone-900 dark:to-stone-900 dark:ring-gold-900">
+          <BookRow title={e.title} subtitle={e.subtitle ?? `Until ${e.endsAt.toLocaleDateString("en-GB", { day: "numeric", month: "long" })}`} books={e.books} />
+        </section>
+      ))}
 
       <BookRow title="Editor's Picks" subtitle="Chosen by our editors this fortnight" books={picksList} href="/browse" />
 

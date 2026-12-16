@@ -2,12 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireEditor } from "@/lib/guards";
-import { GENRES, LANGUAGES } from "@/lib/catalog";
+import { LANGUAGES } from "@/lib/catalog";
+import { MAX_GENRES_PER_BOOK, listGenres } from "@/lib/genres";
 import { formatCents } from "@/lib/money";
 import { ActionForm } from "@/components/ActionForm";
 import { ManuscriptView } from "@/components/ManuscriptView";
 import { Card, Field, Notice, StatusBadge, btnCls, inputCls } from "@/components/ui";
-import { bookDetailsAction, addMediaAction, addPenNameAction, claimAction, decideAction, linkEditionAction, mediaPricingAction, publishAction, removeMediaAction, returnToPoolAction, unlinkEditionAction, unlistAction, uploadCoverAction } from "@/app/editor/actions";
+import { deleteBookAction, bookDetailsAction, addMediaAction, addPenNameAction, claimAction, decideAction, linkEditionAction, mediaItemPriceAction, mediaPricingAction, publishAction, removeMediaAction, returnToPoolAction, unlinkEditionAction, unlistAction, uploadCoverAction } from "@/app/editor/actions";
 import { Cover } from "@/components/Cover";
 
 const AGE: Record<string, string> = { ALL: "All ages", TEEN_13: "13+", MATURE_16: "16+", ADULT_18: "18+" };
@@ -18,7 +19,7 @@ export default async function EditorBook({ params }: { params: Promise<{ id: str
   const book = await db.book.findUnique({
     where: { id },
     include: {
-      submitter: { include: { authorProfile: { include: { penNames: true } } } },
+      submitter: { include: { authorProfile: { include: { penNames: true } }, authorDetails: true } },
       penName: true,
       reviewingEditor: { include: { user: true } },
       editor: { include: { user: true } },
@@ -35,8 +36,12 @@ export default async function EditorBook({ params }: { params: Promise<{ id: str
   if (!visible) notFound();
 
   const author = book.submitter.authorProfile;
+  const allGenres = await listGenres();
   const editions = book.editionGroup ? await db.book.findMany({ where: { editionGroup: book.editionGroup, id: { not: book.id } }, select: { code: true, title: true, language: true } }) : [];
   const canSetup = (isEditor || user.role === "ADMIN") && ["ACCEPTED", "ON_SALE", "UNLISTED"].includes(book.status);
+  const manages = (isEditor || isReviewer || user.role === "ADMIN") && book.status !== "DELETED";
+  const actualWords = book.chapters.reduce((a, c) => a + c.wordCount, 0);
+  const details = book.submitter.authorDetails;
   const contract = book.contracts[0];
   const defaultSigned = (contract?.signedAt ?? new Date()).toISOString().slice(0, 10);
 
@@ -58,7 +63,23 @@ export default async function EditorBook({ params }: { params: Promise<{ id: str
         <Card title="Synopsis"><p className="whitespace-pre-line text-sm">{book.synopsis}</p></Card>
         {book.submissionNote && <Notice><b>Note from the submitter:</b> {book.submissionNote}</Notice>}
         {book.decisionMessage && <Notice><b>Your message to the submitter:</b> {book.decisionMessage}</Notice>}
-        <Card title={`Manuscript (${book.chapters.length} chapters)`}><ManuscriptView chapters={book.chapters} /></Card>
+        <Card title="Size">
+          <div className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
+            <div><p className="text-xs uppercase text-stone-500">Author&apos;s estimate</p><p className="font-display text-2xl font-semibold tabular-nums">{book.estimatedWords ? book.estimatedWords.toLocaleString() : "—"}</p><p className="text-xs text-stone-500">words, whole book</p></div>
+            <div><p className="text-xs uppercase text-stone-500">Written so far</p><p className="font-display text-2xl font-semibold tabular-nums">{actualWords.toLocaleString()}</p><p className="text-xs text-stone-500">words in {book.chapters.length} chapters</p></div>
+            {book.estimatedWords ? <div><p className="text-xs uppercase text-stone-500">Progress</p><p className="font-display text-2xl font-semibold tabular-nums">{Math.min(999, Math.round((actualWords / book.estimatedWords) * 100))}%</p><p className="text-xs text-stone-500">of the estimate</p></div> : null}
+          </div>
+        </Card>
+        {details && manages && (
+          <Card title="Author details (for the contract)">
+            <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+              {[["Legal name", details.legalName], ["Date of birth", details.dateOfBirth.toISOString().slice(0, 10)], ["Nationality", details.nationality], ["ID", `${details.idType}: ${details.idNumber}`], ["Phone", details.phone], ["Mailing address", details.address]].map(([k, v]) => (
+                <div key={k}><dt className="text-xs uppercase text-stone-500">{k}</dt><dd className="whitespace-pre-line font-medium">{v}</dd></div>
+              ))}
+            </dl>
+          </Card>
+        )}
+        <Card title={`Manuscript (${book.chapters.length} chapters)`}><ManuscriptView chapters={book.chapters} editable={manages} deletable={manages && book.chapters.length > 1} bookId={book.id} back={`/editor/books/${book.id}`} /></Card>
       </div>
 
       <aside className="space-y-6">
@@ -94,7 +115,7 @@ export default async function EditorBook({ params }: { params: Promise<{ id: str
                 <input type="hidden" name="bookId" value={book.id} />
                 <fieldset className="text-sm">
                   <legend className="mb-1 text-xs text-stone-500">Retag genres so the right editors find it (optional)</legend>
-                  <div className="flex flex-wrap gap-2">{GENRES.map((g) => <label key={g} className="flex items-center gap-1"><input type="checkbox" name="genres" value={g} defaultChecked={book.genres.includes(g)} /> {g}</label>)}</div>
+                  <div className="flex flex-wrap gap-2">{allGenres.map((g) => <label key={g} className="flex items-center gap-1"><input type="checkbox" name="genres" value={g} defaultChecked={book.genres.includes(g)} /> {g}</label>)}</div>
                 </fieldset>
               </ActionForm>
             </Card>
@@ -160,8 +181,8 @@ export default async function EditorBook({ params }: { params: Promise<{ id: str
                   <Field label="Language"><select name="language" defaultValue={book.language} className={inputCls}>{Object.entries(LANGUAGES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
                   <Field label="Age rating"><select name="ageRating" defaultValue={book.ageRating} className={inputCls}><option value="ALL">All ages</option><option value="TEEN_13">13+</option><option value="MATURE_16">16+</option><option value="ADULT_18">18+</option></select></Field>
                 </div>
-                <fieldset className="text-sm"><legend className="mb-1 font-medium">Genres (1–3)</legend>
-                  <div className="flex flex-wrap gap-2">{GENRES.map((g) => <label key={g} className="flex items-center gap-1"><input type="checkbox" name="genres" value={g} defaultChecked={book.genres.includes(g)} /> {g}</label>)}</div>
+                <fieldset className="text-sm"><legend className="mb-1 font-medium">Genres (1–{MAX_GENRES_PER_BOOK})</legend>
+                  <div className="flex flex-wrap gap-2">{allGenres.map((g) => <label key={g} className="flex items-center gap-1"><input type="checkbox" name="genres" value={g} defaultChecked={book.genres.includes(g)} /> {g}</label>)}</div>
                 </fieldset>
               </ActionForm>
             </Card>
@@ -188,13 +209,23 @@ export default async function EditorBook({ params }: { params: Promise<{ id: str
                   <Field label="Audiobook ($)"><input name="audioPrice" inputMode="decimal" defaultValue={book.audioPriceCents != null ? (book.audioPriceCents / 100).toFixed(2) : ""} className={inputCls} /></Field>
                   <Field label="Video ($)"><input name="videoPrice" inputMode="decimal" defaultValue={book.videoPriceCents != null ? (book.videoPriceCents / 100).toFixed(2) : ""} className={inputCls} /></Field>
                 </div>
-                <Field label="Video discount for book owners (%)"><input name="discount" type="number" min={0} max={100} defaultValue={book.videoDiscountPercentForOwners} className={inputCls} /></Field>
+                <p className="text-xs text-stone-500">Whole-package prices. Leave empty to sell single episodes only. Readers who already bought single episodes pay the difference.</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Video discount for book owners (%)"><input name="discount" type="number" min={0} max={100} defaultValue={book.videoDiscountPercentForOwners} className={inputCls} /></Field>
+                  <Field label="Author's discount (%)"><input name="authorDiscount" type="number" min={0} max={100} defaultValue={book.authorMediaDiscountPercent} className={inputCls} /></Field>
+                </div>
               </ActionForm>
               <ul className="my-4 space-y-1 text-sm">
                 {book.media.map((m) => (
-                  <li key={m.id} className="flex items-center justify-between gap-2">
-                    <span>{m.kind === "AUDIO" ? "🎧" : "▶"} {m.number}. {m.title}</span>
-                    <form action={removeMediaAction}><input type="hidden" name="mediaId" value={m.id} /><input type="hidden" name="bookId" value={book.id} /><button className="text-xs underline">Remove</button></form>
+                  <li key={m.id} className="rounded border border-stone-200 p-2 dark:border-stone-800">
+                    <div className="flex items-center justify-between gap-2">
+                      <span>{m.kind === "AUDIO" ? "🎧" : "▶"} {m.number}. {m.title}</span>
+                      <form action={removeMediaAction}><input type="hidden" name="mediaId" value={m.id} /><input type="hidden" name="bookId" value={book.id} /><button className="text-xs underline">Remove</button></form>
+                    </div>
+                    <ActionForm action={mediaItemPriceAction} submitLabel="Save" className="mt-1 flex items-end gap-2">
+                      <input type="hidden" name="mediaId" value={m.id} /><input type="hidden" name="bookId" value={book.id} />
+                      <Field label="Single-episode price ($, empty = package only)"><input name="price" inputMode="decimal" defaultValue={m.priceCents != null ? (m.priceCents / 100).toFixed(2) : ""} className={inputCls} /></Field>
+                    </ActionForm>
                   </li>
                 ))}
                 {book.media.length === 0 && <li className="text-stone-500">No tracks yet. The Listen/Watch buttons appear once a track and a price are set.</li>}
@@ -203,11 +234,23 @@ export default async function EditorBook({ params }: { params: Promise<{ id: str
                 <input type="hidden" name="bookId" value={book.id} />
                 <Field label="Type"><select name="kind" className={inputCls}><option value="AUDIO">Audio</option><option value="VIDEO">Video</option></select></Field>
                 <Field label="Title"><input name="title" required className={inputCls} /></Field>
+                <Field label="Single-episode price ($, optional)"><input name="price" inputMode="decimal" className={inputCls} /></Field>
                 <Field label="File link (https)" hint="Host files on private storage (e.g. Cloudflare R2, S3). Readers only get the link after access is checked."><input name="url" type="url" required className={inputCls} /></Field>
               </ActionForm>
             </Card>
           </>
         )}
+        {manages && (
+          <Card title="Delete book">
+            <ActionForm action={deleteBookAction} submitLabel="Delete book">
+              <input type="hidden" name="bookId" value={book.id} />
+              <p className="text-sm text-stone-500">Removes the book from the site (e.g. contract not signed, copyright infringement, contract ended). Sales records are kept; readers who bought it can no longer open it.</p>
+              <Field label="Reason"><select name="reason" required defaultValue="" className={inputCls}><option value="" disabled>Choose…</option><option>Contract not signed</option><option>Copyright infringement</option><option>Contract terminated</option><option>Author&apos;s request</option><option>Duplicate or test book</option><option>Other</option></select></Field>
+              <Field label="Type DELETE to confirm"><input name="confirm" required autoComplete="off" className={inputCls} /></Field>
+            </ActionForm>
+          </Card>
+        )}
+        {book.status === "DELETED" && <Notice tone="warn">Deleted on {book.deletedAt?.toLocaleDateString()}: {book.deletedReason}</Notice>}
       </aside>
     </div>
   );

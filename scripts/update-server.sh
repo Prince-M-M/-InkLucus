@@ -46,6 +46,7 @@ for name, value, minimum in (("SESSION_SECRET", app.get("SESSION_SECRET", ""), 3
     elif len(v) < minimum: problems.append(f"{name} is {len(v)} characters; it needs at least {minimum}")
     else: print(f"ok {name}: {len(v)} characters")
 if app.get("PAYMENTS_DEV_MODE", "").strip().lower() == "true": problems.append("PAYMENTS_DEV_MODE=true is not allowed in production")
+if not app.get("SMTP_HOST", "").strip(): print("note Email (SMTP_HOST) is not set, so password-reset emails cannot be sent. See README > Email. Meanwhile admins can use Admin > Users > Create reset link.")
 for p in problems: print("problem " + p)
 print("domain " + domain)
 ')
@@ -59,6 +60,7 @@ if [ "$problems" = 1 ]; then
   exit 1
 fi
 ok "Settings look right for https://$DOMAIN"
+printf '%s\n' "$CHECK" | sed -n 's/^note //p' | while IFS= read -r line; do warn "$line"; done
 
 bold "2/5 Getting the latest code and rebuilding (takes a few minutes)"
 OWNER=$(stat -c %U .)

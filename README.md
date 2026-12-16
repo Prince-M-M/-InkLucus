@@ -2,7 +2,7 @@
 
 A multilingual book platform for reading, listening to and publishing books. It's built for English, Shona and Ndebele readers to begin with, and more languages can be added.
 
-Readers buy books (whole or in sections) from a wallet, comment, review and read offline. Authors publish under pen names and see their statistics and income. Editors review submissions and run their catalogue. Admins moderate and curate the home page. Accounting tracks sales, reserves and biweekly royalties.
+Readers buy books (whole or in sections) from a wallet, comment, review and read offline. Authors publish under pen names and see their statistics and income. Editors review submissions and run their catalogue. Admins moderate and curate the home page. Accounting tracks sales, reserves and monthly royalties. Android and iPhone apps load the same site (see [Mobile apps](#mobile-apps)).
 
 ---
 
@@ -17,9 +17,10 @@ Readers buy books (whole or in sections) from a wallet, comment, review and read
 7. [Day-to-day operations](#day-to-day-operations)
 8. [Configuration reference](#configuration-reference)
 9. [How the business rules work](#how-the-business-rules-work)
-10. [Security](#security)
-11. [Code map](#code-map)
-12. [Known limitations and next steps](#known-limitations-and-next-steps)
+10. [Mobile apps](#mobile-apps)
+11. [Security](#security)
+12. [Code map](#code-map)
+13. [Known limitations and next steps](#known-limitations-and-next-steps)
 
 ---
 
@@ -28,11 +29,12 @@ Readers buy books (whole or in sections) from a wallet, comment, review and read
 | Account | What they can do |
 |---|---|
 | **Visitor** (not signed in) | Browse, search by genre and language, read free chapters, see book pages and reviews |
-| **Reader** | Wallet (top up, send to friends, gift cards with shareable links), buy whole books, sections, audiobooks and video, library, wishlist, likes, star reviews, chapter comments with replies, reading statistics, recommendations, offline reading, text-to-speech, "I want to be an author" submissions, appeals |
-| **Author** | Everything a reader can do, plus: read own books in full, submit new books straight to their editor, post chapters, statistics (copies sold per month, likes, wishlists, reads, reviews, comments), income from biweekly royalty statements, editor contact details, pen names (up to 5) |
-| **Editor** | Submission pool (claiming a book hides it from other editors), accept or reject with a message (the reader becomes an author automatically), send a book back to the pool with new genres, sign new authors, manage pen names, publish (lock chapter, prices, sections, contract, ISBN, editor's review), covers, audio/video tracks, language editions, homepage proposals every two weeks, statistics |
-| **Accounting** | Wallet reserves, gift card reserves, top-ups, sales by format, book purchase tracking with CSV export, each editor's gross income, biweekly author royalty statements (recalculate, adjust, finalise), wallet adjustments with an audit trail |
-| **Admin** | Everything an editor can do, plus: staff accounts, account type changes with safety rules, editor handover, flagged accounts, restrict or block with a reason, appeals, automatic deletion of blocked accounts, homepage approval (up to 2 weeks ahead), community links (Discord, Facebook, WhatsApp…), statistics including each editor's performance |
+| **Reader** | Wallet (top up, send to friends, gift cards with shareable links), buy whole books, sections, audiobooks and video (whole or one episode at a time), library, wishlist, likes, star reviews, chapter comments with replies, reading statistics, recommendations, offline reading, text-to-speech, "I want to be an author" submissions, appeals, delete their own account |
+| **Author** | Everything a reader can do, plus: read own books in full, submit new books straight to their editor, post and edit chapters with bold/italic, statistics (copies sold per month, likes, wishlists, reads, reviews, comments), income from monthly royalty statements, editor contact details, pen names (up to 5) with an "About the author" text each, bank details for payouts (locked once submitted), watch/listen to adaptations of their books at a discount |
+| **Editor** | Submission pool (claiming a book hides it from other editors), accept or reject with a message (the reader becomes an author automatically), send a book back to the pool with new genres, sign new authors, manage pen names, publish (lock chapter, prices, sections, contract, ISBN, editor's review), covers, audio/video tracks with whole-package and per-episode prices, language editions, edit or delete chapters, delete books (with a reason), estimated vs actual word count, author personal details, review/unlock bank details, transfer authors or pen names to another editor, homepage and event proposals every two weeks, statistics |
+| **Accounting** | Wallet reserves, gift card reserves, top-ups, sales by format, book purchase tracking with CSV export, each editor's gross income, monthly author royalty statements (cost %, recalculate, adjust, finalise, payee bank details), wallet adjustments with an audit trail |
+| **Moderator** | The admin's moderation tools without editing, accounting or finance: flagged accounts (clear flags), restrict (level 1 or 2) or block, appeals, delete accounts, reset links, homepage approval, splash and event features, genres. Can't change or delete admin or other moderator accounts |
+| **Admin** | Everything an editor and a moderator can do, plus: staff accounts, account type changes with safety rules, editor handover, wallet adjustments, statistics including each editor's performance, community links (Discord, Facebook, WhatsApp…) |
 
 Other features:
 
@@ -42,7 +44,10 @@ Other features:
 - Age ratings (All, 13+, 16+, 18+) are enforced using each reader's date of birth.
 - Every book shows a clear language tag.
 - The site installs as an app on phones (PWA), and readers can save chapters for offline reading.
-- The home page has curated shelves (Editor's Picks, Popular, Best Selling), a **featured-by-language** section with a tab per language, new books and genre tiles. Until admins approve a fortnight's lists, the shelves fill themselves from the newest, most-read and best-selling books.
+- The home page has a **splash** of three books chosen by admins each period, curated shelves (Editor's Picks, Popular, Best Selling), a **featured-by-language** section with a tab per language, new books and genre tiles. Until admins approve a fortnight's lists, the shelves fill themselves from the newest, most-read and best-selling books.
+- **Event features** (holidays, competitions): admins create an event with dates and who can see it (minimum account age, minimum purchases); editors submit their books; the shelf appears on the home page only while the event runs.
+- **Genres** are managed by admins (**Admin → Genres**). A book can have up to 5.
+- Paid audio and video stream through the server: the storage link is never shown, and the player has no download button.
 - The chapter reader uses book typography: a drop cap, italics, centred scene breaks (`***`), and stanzas kept for poetry.
 - Editors can correct a published book's title, synopsis, genres, age rating, language and prices at any time.
 - **The catalogue ships with the repository:** four books by Anotida Mandemwa, converted from the manuscripts (see [Adding books from manuscripts](#adding-books-from-manuscripts)).
@@ -334,17 +339,13 @@ Passwords must be at least 10 characters. Log in at `https://yourdomain.com/logi
 
 > Demo data is **not** loaded in production. The demo logins (`reader@example.com` and the rest) only exist on a development computer, so use the admin account you create here.
 
-### Step 8: Schedule the daily jobs and backups
+### Step 8: Daily jobs and backups
 
-```bash
-crontab -e     # choose nano if asked
-```
+The daily maintenance runs by itself: Docker Compose starts a small `cron` container that calls the app once a day to expire gift cards, delete blocked accounts after their grace period, forfeit level-2 wallets after 3 years and recalculate royalty drafts. Check it with `docker compose logs cron`. (If you added the old `curl … /api/cron` line to `crontab` earlier, you can remove it; running twice is harmless.)
 
-Add these lines, replacing `yourdomain.com` and the path if yours differ:
+Schedule the backups with `crontab -e` (choose nano if asked), replacing the path if yours differs:
 
 ```cron
-# Daily maintenance at 02:15: expire gift cards, delete blocked accounts past their grace period, recalculate royalty drafts
-15 2 * * * cd /home/deploy/inklucus && curl -fsS -X POST -H "Authorization: Bearer $(grep ^CRON_SECRET= .env | cut -d= -f2-)" https://yourdomain.com/api/cron > /dev/null
 # Database + uploads backup at 03:30, keeping 14 days
 30 3 * * * /home/deploy/inklucus/scripts/backup.sh >> /home/deploy/inklucus/backups/backup.log 2>&1
 ```
@@ -403,7 +404,7 @@ Books live in `content/books/<slug>.json`, one file per book: title, pen name, l
 | App logs show `Unsafe production configuration` | Fix the listed settings in `.env` (e.g. a secret is still the example value, or `APP_URL` isn't `https://`), then run `docker compose up -d`. |
 | Build fails with "killed" or out of memory | Add swap (Step 2) or use a bigger VPS. |
 | Forms fail with an "origin" error | `APP_URL` and `DOMAIN` must match the address you use in the browser exactly. |
-| Password reset emails don't arrive | Check the SMTP settings and run `docker compose logs app \| grep mail`. Your domain also needs SPF/DKIM records from your email provider. |
+| Password reset emails don't arrive | Without SMTP settings, no email can be sent: the site tells the person to contact support. Set up [Email](#email). Meanwhile an admin or moderator can open the user under **Admin → Users** and click **Create reset link**, then send that link to the person (WhatsApp, SMS). Also check `docker compose logs app \| grep mail` and your domain's SPF/DKIM records. |
 
 ---
 
@@ -437,7 +438,21 @@ Test first with Stripe's **test mode** keys and the card `4242 4242 4242 4242`, 
 
 ### Email
 
-Any SMTP service works: Brevo, Mailgun, Postmark, Amazon SES, Zoho Mail, or Google Workspace. Put its host, port, username and password in `SMTP_*`, and set `MAIL_FROM` to an address on your domain. Add the SPF/DKIM DNS records your email provider gives you, so emails don't land in spam.
+Password reset emails only work once email is configured. Any SMTP service works: Brevo, Mailgun, Postmark, Amazon SES, Zoho Mail, or Google Workspace. Put its host, port, username and password in `SMTP_*`, and set `MAIL_FROM` to an address on your domain. Add the SPF/DKIM DNS records your email provider gives you, so emails don't land in spam.
+
+The quickest free option is **Brevo** (300 emails a day):
+
+1. Sign up at brevo.com, then **Senders, domains & dedicated IPs → Domains → Add a domain** and add `inklucus.com`. Brevo shows DNS records (a TXT code, DKIM and DMARC). Add them where your domain's DNS is managed (Afrihost), then click **Verify**.
+2. **SMTP & API → SMTP** shows the login and lets you generate an SMTP key.
+3. In `.env` on the server:
+   ```
+   SMTP_HOST=smtp-relay.brevo.com
+   SMTP_PORT=587
+   SMTP_USER=<the SMTP login Brevo shows>
+   SMTP_PASS=<the SMTP key>
+   MAIL_FROM="InkLucus <no-reply@inklucus.com>"
+   ```
+4. `docker compose up -d` and test with **Forgot password**.
 
 ---
 
@@ -447,8 +462,9 @@ Any SMTP service works: Brevo, Mailgun, Postmark, Amazon SES, Zoho Mail, or Goog
 - **Restart:** `docker compose restart app`
 - **Database console:** `docker compose exec db psql -U inklucus -d inklucus`
 - **Disk space:** `df -h`. Old Docker images can be removed with `docker image prune -f`.
-- **Royalties:** the daily job keeps draft statements up to date. After each two-week period ends, accounting reviews **Accounting → Author royalties**, adds any adjustments, and clicks **Finalise**. Authors then see the statement as income.
-- **Home page:** editors propose books every two weeks under **Editor → Homepage**. Admins approve them under **Admin → Homepage**, for the current or the next period.
+- **Royalties:** authors are paid monthly. The daily job keeps draft statements up to date. After each month ends, accounting reviews **Accounting → Author royalties**, sets the **costs %** if it changed, adds any adjustments, and clicks **Finalise**. Each statement shows the author's approved bank details for the transfer. Authors then see the statement as income.
+- **Home page:** editors propose books every two weeks under **Editor → Homepage**. Admins approve them under **Admin → Homepage**, for the current or the next period, including the three **Splash** books at the top. **Admin → Events** runs holiday and competition shelves.
+- **Closing accounts:** **Admin → Users → (user)** shows why an account can't be deleted yet: money in the wallet (restrict to level 2; after 3 years the balance is forfeited automatically and the account appears under *Needs attention*), books still on sale (the editor deletes them first), or editor work to hand over. Every status change, flag clearance, deletion and bank unlock is recorded in the account history.
 
 ---
 
@@ -469,8 +485,8 @@ Any SMTP service works: Brevo, Mailgun, Postmark, Amazon SES, Zoho Mail, or Goog
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | for Stripe | (none) | Stripe integration |
 | `PAYMENTS_DEV_MODE` | no | `false` | Test payments; local development only |
 | `UPLOAD_DIR` | no | `./uploads` | Where book covers are stored |
-| `GIFT_CARD_VALIDITY_DAYS` | no | `365` | How long gift cards stay valid |
-| `ROYALTY_COST_DEDUCTION_PERCENT` | no | `0` | Platform costs deducted from gross sales before royalties |
+| `GIFT_CARD_VALIDITY_DAYS` | no | `1095` | How long gift cards stay valid (minimum 3 years; smaller values are raised to 1095) |
+| `ROYALTY_COST_DEDUCTION_PERCENT` | no | `0` | Starting value for the costs % deducted before royalties. Once accounting sets it in **Accounting → Author royalties**, that value is used |
 | `RATE_LIMIT_IP_MULTIPLIER` | no | `1` | Raise if many users share one IP address |
 
 ---
@@ -478,15 +494,16 @@ Any SMTP service works: Brevo, Mailgun, Postmark, Amazon SES, Zoho Mail, or Goog
 ## How the business rules work
 
 - **Money** is stored as whole cents. Every wallet change is written to an append-only ledger, and the balance always equals the ledger total. Wallet money can't be withdrawn. It can be spent on books, sent to another reader or author, or turned into a gift card. Staff accounts have no wallet.
-- **Gift cards** are a 16-character code plus a link (`/gift/CODE`). Each can be redeemed once and is valid for `GIFT_CARD_VALIDITY_DAYS`. Only reader and author accounts can use them. Accounting sees unredeemed cards as *gift card reserves*.
+- **Gift cards** are a 16-character code plus a link (`/gift/CODE`). Each can be redeemed once and is valid for 3 years. Only reader and author accounts can use them. Accounting sees unredeemed cards as *gift card reserves*.
 - **Selling books:**
   - Chapters before the **lock chapter** are free.
   - Long books can be split into **sections** (e.g. 50 chapters each). A shorter last section is priced in proportion to its length.
   - The whole-book price is reduced by what the reader has already paid for sections.
   - Whole-book owners get new chapters free. Section buyers keep exactly the chapters they paid for, and new chapters go into a new section.
-- **Audiobooks and video** are sold separately. Video has an optional discount for whole-book owners. Media files are hosted on your storage (e.g. a private Cloudflare R2 bucket), and readers only receive the link after their access is checked.
-- **Royalties** are calculated per book and per two-week period (periods start on Mondays):
-  `author income = gross sales × (100% − ROYALTY_COST_DEDUCTION_PERCENT) × contract royalty %`
+- **Audiobooks and video** are sold separately from the text, as a whole package and/or per episode. The package price is reduced by what the reader already paid for single episodes. Video has an optional discount for whole-book owners, and the book's own author gets the author discount (default 50%) on both. Media files are hosted on your storage (e.g. a private Cloudflare R2 bucket) and streamed through the server after the access check, so the file link is never revealed.
+- **Royalties** are calculated per book and per calendar month:
+  `author income = gross sales × (100% − costs %) × contract royalty %`
+  The costs % is set by accounting and stored on each statement line, so old statements don't change when it does.
   Gross sales include text, sections, audio and video. Statements stay in draft and are recalculated until accounting finalises them.
 - **Submissions:**
   - New writers submit through *I want to be an author*. The book goes to the pool, and the first editor to claim it reviews it.
@@ -494,14 +511,22 @@ Any SMTP service works: Brevo, Mailgun, Postmark, Amazon SES, Zoho Mail, or Goog
   - Existing authors' new books go straight to their editor, or to their pen name's editor if they chose a pen name.
 - **Age ratings:** 16+ and 18+ books need a signed-in reader whose date of birth shows they're old enough. Accounts require age 13+.
 - **Moderation:**
-  - Restricted accounts can read what they bought, but can't comment, review, like or submit.
-  - Blocked accounts see the reason and can appeal. They are deleted after the grace period unless an appeal is pending.
+  - Restricted accounts (level 1 or 2) can read what they bought and spend their wallet on books, but can't add money (top-ups, transfers in, gift cards), comment, review, like or submit.
+  - Level 2 means the account is being closed: after 3 years any remaining balance is forfeited to the company and the account can be deleted.
+  - Blocked accounts see the reason and can appeal. They are deleted after the grace period unless an appeal is pending or something blocks deletion.
+  - An account can't be deleted while its wallet has money, while it is an admin, while an author still has books, or while an editor still has work. Readers and authors can delete their own account in **Settings** (giving up any balance only if they tick the box).
   - Deletion removes personal data, comments and reviews. Purchase records are kept, anonymised, for accounting.
 - **Account type changes:**
   - Admins can't change their own account.
   - Author accounts keep their type.
   - Readers with wallet money can't become staff.
   - Editors must hand over their authors and books before losing editor rights. Use *Hand over an editor's work* for that.
+
+---
+
+## Mobile apps
+
+The Android and iPhone apps live in [`mobile/`](mobile/README.md). They are Capacitor shells that open https://inklucus.com, so they use this server and every deploy updates them instantly. They add an app icon and splash screen, native read-aloud voices and an offline screen. To follow Apple and Google payment rules they work as **reader apps**: buying, top-ups, transfers and gift cards are hidden inside the apps, and people buy on the website. A debug APK is built by GitHub Actions on every change to `mobile/`. Store publishing steps are in [mobile/README.md](mobile/README.md).
 
 ---
 
@@ -578,8 +603,8 @@ scripts/                        update-server.sh, users (accounts), import-books
 ## Known limitations and next steps
 
 - **Payments:** the Paynow and Stripe integrations follow the providers' documented formats and are covered by tests with signed and hashed messages, but they haven't been run against the live services yet. Do one small real payment with each before launch (Stripe test mode first).
-- **Media protection:** paid audio and video links are only given out after an access check. Someone who has bought them could still share the link. For stronger protection, use short-lived signed URLs from your storage provider (e.g. R2/S3 presigned links). The redirect in `src/app/api/media/[id]/route.ts` is the single place to change.
-- **Native mobile app:** the website installs as an app (PWA), with offline reading and device text-to-speech. A store app (React Native/Expo) can reuse the same server.
+- **Media protection:** audio and video stream through the server, the player has no download button and direct visits are refused. No web or app player can stop screen recording; true DRM (Widevine/FairPlay) needs a paid streaming service.
+- **Media bandwidth:** streaming through the server uses the VPS's bandwidth. If video grows, put the files on Cloudflare R2 and switch to short-lived signed links in `src/app/api/media/[id]/route.ts`.
 - **Framework upgrades:** move to Next.js 16 and Prisma 7 when convenient, to clear the build-time-only advisories above.
 - **Legal pages:** `/terms` and `/privacy` are templates. Have them reviewed before launch.
 - **Recommendations** use genre and language overlap. They can be made smarter as reading data grows.

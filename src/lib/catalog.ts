@@ -8,6 +8,7 @@ export const bookCardSelect = {
 } satisfies Prisma.BookSelect;
 
 export const LANGUAGES: Record<string, string> = { en: "English", sn: "Shona", nd: "Ndebele" };
+/** Default genres (seeded into the database; admins manage the live list in Admin → Genres). */
 export const GENRES = ["Fantasy", "Romance", "Thriller", "Mystery", "Drama", "Poetry", "Action", "Sci-Fi", "Horror"];
 
 function shuffle<T>(arr: T[]): T[] {
@@ -20,7 +21,7 @@ function shuffle<T>(arr: T[]): T[] {
 }
 
 /** Admin-approved homepage list, shuffled so visitors see variety. */
-export async function homepageList(list: "EDITORS_PICKS" | "POPULAR" | "BEST_SELLING" | "FEATURED_LANGUAGE", language?: string) {
+export async function homepageList(list: "EDITORS_PICKS" | "POPULAR" | "BEST_SELLING" | "FEATURED_LANGUAGE" | "SPLASH", language?: string) {
   const now = new Date();
   const slots = await db.homepageSlot.findMany({
     where: { list, status: "APPROVED", startsAt: { lte: now }, endsAt: { gt: now }, book: { status: "ON_SALE" }, ...(language ? { language } : {}) },
@@ -84,7 +85,8 @@ export async function genreCounts() {
   const books = await db.book.findMany({ where: { status: "ON_SALE" }, select: { genres: true } });
   const m = new Map<string, number>();
   for (const b of books) for (const g of b.genres) m.set(g, (m.get(g) ?? 0) + 1);
-  return GENRES.map((g) => ({ genre: g, count: m.get(g) ?? 0 }));
+  const { listGenres } = await import("./genres");
+  return (await listGenres()).map((g) => ({ genre: g, count: m.get(g) ?? 0 }));
 }
 
 /** Rating summaries for a set of books. */

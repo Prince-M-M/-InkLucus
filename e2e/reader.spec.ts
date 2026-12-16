@@ -153,14 +153,14 @@ test("audiobook: buy and play, video has owner discount", async ({ page }) => {
   await topUp(page, "50.00");
   await page.goto("/books/BKSEED0001/listen");
   await expect(page.getByText("🔒 Locked")).toBeVisible();
-  await page.getByRole("button", { name: "Buy audiobook: $5.99" }).click();
+  await page.getByRole("button", { name: /^Buy all \d+ tracks: \$5\.99$/ }).click();
   await expect(page.locator("audio")).toHaveCount(1);
   await page.goto("/books/BKSEED0001");
   await page.getByRole("button", { name: /Whole book/ }).click();
   await expect(page.getByText("You own this book")).toBeVisible();
   await page.goto("/books/BKSEED0001/watch");
   await expect(page.getByText("Your 30% book-owner discount is applied.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Buy video: $10.49" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Buy all \d+ episodes: \$10\.49$/ })).toBeVisible();
 });
 
 test("offline reading: saved chapters open without a connection", async ({ page, context }) => {
@@ -214,4 +214,34 @@ test("brand: logo in header and footer, favicon and app icons are served", async
   }
   const manifest = await (await request.get("/manifest.webmanifest")).json();
   expect(manifest.icons.map((i: { src: string }) => i.src)).toEqual(["/icon-192.png", "/icon-512.png"]);
+});
+
+test("menus close when tapping outside, pressing Escape or picking an item", async ({ page }) => {
+  await login(page, "reader@example.com");
+  await page.goto("/");
+  const menu = page.locator("details[data-autoclose]", { has: page.getByLabel("Account menu") });
+  await page.getByLabel("Account menu").click();
+  await expect(menu).toHaveAttribute("open", "");
+  await page.locator("main").click({ position: { x: 5, y: 5 } });
+  await expect(menu).not.toHaveAttribute("open", "");
+  await page.getByLabel("Account menu").click();
+  await page.keyboard.press("Escape");
+  await expect(menu).not.toHaveAttribute("open", "");
+  await page.getByLabel("Account menu").click();
+  await menu.getByRole("link").first().click();
+  await expect(menu).not.toHaveAttribute("open", "");
+});
+
+test.describe("inside the store apps", () => {
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36 InkLucusApp" });
+  test("buying and top-ups are hidden; owned books still open", async ({ page }) => {
+    await login(page, "reader@example.com");
+    await page.goto("/books/BKSEED0001");
+    await expect(page.getByText("Purchases and wallet top-ups aren't available in the app.")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Whole book/ })).toHaveCount(0);
+    await page.goto("/dashboard?tab=wallet");
+    await expect(page.getByRole("button", { name: "Continue to payment" })).toHaveCount(0);
+    await page.goto("/books/BKSEED0002/20");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  });
 });

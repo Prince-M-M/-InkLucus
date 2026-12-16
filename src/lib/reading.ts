@@ -28,12 +28,14 @@ export async function chapterAccess(viewer: Viewer, bookId: string, n: number): 
 }
 
 /** Whether viewer may play a book's audio or video (bought, or author/editor/admin). */
-export async function mediaAccess(viewer: Viewer, bookId: string, kind: "AUDIO" | "VIDEO"): Promise<boolean> {
+export async function mediaAccess(viewer: Viewer, bookId: string, kind: "AUDIO" | "VIDEO", mediaItemId?: string): Promise<boolean> {
   if (!viewer || viewer.status === "BLOCKED") return false;
-  const book = await db.book.findUniqueOrThrow({ where: { id: bookId }, include: { penName: { include: { author: true } }, editor: true } });
-  if (viewer.role === "ADMIN" || viewer.id === book.penName?.author.userId || viewer.id === book.editor?.userId) return true;
+  const book = await db.book.findUniqueOrThrow({ where: { id: bookId }, include: { editor: true } });
+  // Admins and the book's editor review adaptations for free; authors buy them at their discount.
+  if (viewer.role === "ADMIN" || viewer.id === book.editor?.userId) return true;
   if (!checkAge(book.ageRating, viewer).ok) return false;
-  return !!(await db.purchase.findFirst({ where: { userId: viewer.id, bookId, format: kind } }));
+  const owned = await db.purchase.findMany({ where: { userId: viewer.id, bookId, format: kind }, select: { mediaItemId: true } });
+  return owned.some((p) => p.mediaItemId == null || p.mediaItemId === mediaItemId);
 }
 
 /** Count a view once per reader per chapter; keep reading progress. */

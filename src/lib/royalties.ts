@@ -1,29 +1,34 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
-import { config } from "./config";
 import { DomainError } from "./errors";
-import { periodFor, type Period } from "./homepage";
+import type { Period } from "./homepage";
+import { royaltyCostPercent } from "./settings";
 
 /**
- * Royalty formula (per book, per two-week period):
- *   basis  = gross sales × (100 − ROYALTY_COST_DEDUCTION_PERCENT) / 100
- *   amount = basis × contract royaltyPercent / 100   (rounded to the cent)
- * Gross sales = everything readers paid for the book in the period (text, sections, audio, video).
+ * Royalty formula (per book, per calendar month; authors are paid monthly):
+ *   basis  = gross sales × (100 − cost %) / 100        (cost % is set by accounting in the app)
+ *   amount = basis × contract royaltyPercent / 100      (rounded to the cent)
+ * Gross sales = everything readers paid for the book in the month (text, sections, audio, video).
  */
-export function royaltyFor(grossCents: number, royaltyPercent: number, deductionPercent = config().ROYALTY_COST_DEDUCTION_PERCENT) {
-  return Math.round((grossCents * (100 - deductionPercent) * royaltyPercent) / 10_000);
+export function royaltyFor(grossCents: number, royaltyPercent: number, costPercent: number) {
+  return Math.round((grossCents * (100 - costPercent) * royaltyPercent) / 10_000);
 }
 
 async function requireAccounting(actorId: string) {
   const a = await db.user.findUnique({ where: { id: actorId } });
-  if (!a || a.role !== "ACCOUNTING" || a.status !== "ACTIVE") throw new DomainError("FORBIDDEN", "Accounting only");
+  if (!a || (a.role !== "ACCOUNTING" && a.role !== "ADMIN") || a.status !== "ACTIVE") throw new DomainError("FORBIDDEN", "Accounting and admins only");
   return a;
 }
 
-/** The period that ended most recently (what the biweekly job settles). */
+/** The calendar month (UTC) containing `date`: royalties are settled monthly. */
+export function monthPeriod(date: Date): Period {
+  const start = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
+  return { start, end: new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1)) };
+}
+
+/** The month that ended most recently (what the monthly settlement pays). */
 export function lastCompletedPeriod(now = new Date()): Period {
-  const current = periodFor(now);
-  return periodFor(new Date(current.start.getTime() - 1));
+  return monthPeriod(new Date(monthPeriod(now).start.getTime() - 1));
 }
 
 /**
@@ -38,6 +43,7 @@ export async function generateStatements(period: Period) {
     _count: { _all: true },
   });
   const contracts = await db.contract.findMany({ where: { bookId: { in: sales.map((s) => s.bookId) } } });
+  const costPercent = await royaltyCostPercent();
   const byAuthor = new Map<string, { bookId: string; copies: number; gross: number; pct: number }[]>();
   for (const s of sales) {
     for (const c of contracts.filter((c) => c.bookId === s.bookId)) {
@@ -51,7 +57,7 @@ export async function generateStatements(period: Period) {
     await db.$transaction(async (tx) => {
       const existing = await tx.royaltyStatement.findUnique({ where: { authorId_periodStart: { authorId, periodStart: period.start } }, include: { adjustments: true } });
       if (existing?.status === "FINAL") return;
-      const lineData = lines.map((l) => ({ bookId: l.bookId, copies: l.copies, grossCents: l.gross, royaltyPercent: l.pct, amountCents: royaltyFor(l.gross, l.pct) }));
+      const lineData = lines.map((l) => ({ bookId: l.bookId, copies: l.copies, grossCents: l.gross, royaltyPercent: l.pct, costPercent, amountCents: royaltyFor(l.gross, l.pct, costPercent) }));
       const linesTotal = lineData.reduce((a, l) => a + l.amountCents, 0);
       const adj = existing?.adjustments.reduce((a, x) => a + x.amountCents, 0) ?? 0;
       const gross = lineData.reduce((a, l) => a + l.grossCents, 0);

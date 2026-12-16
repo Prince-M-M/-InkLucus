@@ -5,6 +5,8 @@ import { newBookCode, REFERRAL_CODE_RE } from "./codes";
 import { planSections } from "./sections";
 import { promoteToAuthor } from "./authors";
 import { countWords, MAX_CHAPTER_CHARS, type ParsedChapter } from "./manuscript";
+import { saveAuthorDetails, validatePersonal, type PersonalDetails } from "./author-details";
+import { validateGenres } from "./genres";
 
 export const NEW_BOOK_WINDOW_DAYS = 40;
 export const MAX_SUBMISSION_CHAPTERS = 30;
@@ -19,6 +21,9 @@ export type SubmissionInput = {
   note?: string;
   referralCode?: string;
   penNameId?: string;
+  /** Required on the website form; recorded for the contract. */
+  personal?: PersonalDetails;
+  estimatedWords?: number;
 };
 
 function validateChapters(chapters: ParsedChapter[]) {
@@ -51,13 +56,20 @@ export async function submitBook(userId: string, data: SubmissionInput) {
     editorId = pen.editorId ?? editorId;
   }
 
+  if (data.personal) validatePersonal(data.personal);
+  if (data.estimatedWords !== undefined && (!Number.isInteger(data.estimatedWords) || data.estimatedWords < 100 || data.estimatedWords > 5_000_000)) {
+    throw new DomainError("INVALID", "Estimated size should be a number of words, e.g. 80000");
+  }
+  const genres = await validateGenres(data.genres);
+  if (data.personal) await saveAuthorDetails(userId, data.personal);
   return db.book.create({
     data: {
+      estimatedWords: data.estimatedWords ?? null,
       code: newBookCode(),
       title: data.title.trim(),
       synopsis: data.synopsis.trim(),
       language: data.language,
-      genres: data.genres,
+      genres,
       ageRating: data.ageRating ?? "ALL",
       submissionNote: data.note?.trim() || null,
       referralCode: referralCode ?? null,

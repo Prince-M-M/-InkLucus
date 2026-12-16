@@ -8,10 +8,12 @@ import { DomainError } from "@/lib/errors";
 import { completePayment, failPayment, startTopUp } from "@/lib/payments";
 import { LIMITS, rateLimit } from "@/lib/rate-limit";
 import { dollarsToCents, flash, str, type FormState } from "@/lib/form";
+import { STORE_APP_NOTICE, inStoreApp } from "@/lib/app-mode";
 
 export async function topUpAction(_: FormState, form: FormData): Promise<FormState> {
   const user = await currentUser();
   if (!user) redirect("/login");
+  if (await inStoreApp()) return { error: STORE_APP_NOTICE };
   if (!(await rateLimit(`payment:${user.id}`, LIMITS.payment.limit, LIMITS.payment.window))) return { error: "Too many payment attempts. Try again later." };
   const cents = dollarsToCents(str(form, "amount"));
   if (Number.isNaN(cents)) return { error: "Enter an amount like 10.00" };

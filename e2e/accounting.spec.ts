@@ -9,7 +9,7 @@ test("accounting sees reserves, recalculates royalties, exports purchases", asyn
 
   await page.goto("/accounting?tab=royalties");
   await page.getByRole("link", { name: /^Current:/ }).click();
-  await page.getByRole("button", { name: "Recalculate this period" }).click();
+  await page.getByRole("button", { name: /^Recalculate / }).click();
   await expect(page.getByRole("status")).toContainText("calculated");
   if (await page.getByRole("link", { name: "Open" }).count()) {
     await page.getByRole("link", { name: "Open" }).first().click();

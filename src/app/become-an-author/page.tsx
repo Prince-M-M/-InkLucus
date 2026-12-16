@@ -2,11 +2,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth";
 import { SubmissionForm } from "@/components/SubmissionForm";
+import { listGenres } from "@/lib/genres";
+import { db } from "@/lib/db";
 import { Card, Notice } from "@/components/ui";
 
 const REQUIREMENTS = [
   "The work is your own original writing and you hold the rights to it.",
   "Submit at least the first 3 chapters (up to 30) so an editor can judge the story.",
+  "Have your ID, mailing address and phone number ready: they are needed for your publishing contract.",
   "The book is in one of our languages (English, Shona or Ndebele) and is clearly tagged with it.",
   "Content suits the age rating you choose. Books with explicit content must be rated 18+.",
   "If accepted, you'll sign a contract with your editor before the book goes on sale. Profit is shared according to that contract.",
@@ -33,7 +36,7 @@ export default async function BecomeAnAuthor() {
       ) : user.status !== "ACTIVE" ? (
         <Notice tone="warn">Your account is {user.status.toLowerCase()} and can&apos;t submit books.</Notice>
       ) : (
-        <Card title="Submission form"><SubmissionForm showReferral /></Card>
+        <Card title="Submission form"><SubmissionForm showReferral genres={await listGenres()} details={await db.authorDetails.findUnique({ where: { userId: user.id } })} /></Card>
       )}
     </div>
   );

@@ -24,7 +24,7 @@ test("report → block → appeal → reinstate", async ({ browser }) => {
   await admin.goto("/admin?tab=moderation");
   await admin.getByRole("link", { name }).click();
   await admin.getByLabel("Status").selectOption("BLOCKED");
-  await admin.getByLabel(/Reason/).fill("Posting spam in comments");
+  await admin.getByLabel("Reason (shown to the user)").fill("Posting spam in comments");
   await admin.getByLabel(/Delete after/).fill("14");
   await admin.getByRole("button", { name: "Update status" }).click();
   await toast(admin, "Status updated.");

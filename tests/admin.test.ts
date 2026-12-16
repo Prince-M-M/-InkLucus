@@ -15,7 +15,7 @@ async function editor(email: string) {
 const DAY = 86_400_000;
 
 beforeEach(async () => {
-  const tables = await db.$queryRaw<{ tablename: string }[]>`SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename <> '_prisma_migrations'`;
+  const tables = await db.$queryRaw<{ tablename: string }[]>`SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('_prisma_migrations', 'Genre')`;
   await db.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(",")} CASCADE`);
 });
 afterAll(() => db.$disconnect());
@@ -56,7 +56,7 @@ describe("account types", () => {
     expect(s.email).toBe("ed@x.com");
     expect(await db.editorProfile.findUnique({ where: { userId: s.id } })).not.toBeNull();
     await expect(createStaffAccount(admin.id, { email: "ed@x.com", displayName: "Ed", role: "EDITOR", passwordHash: "h" })).rejects.toThrow(/already exists/);
-    await expect(createStaffAccount(admin.id, { email: "n@x.com", displayName: "N", role: "READER", passwordHash: "h" })).rejects.toThrow(/editor, accounting or admin/);
+    await expect(createStaffAccount(admin.id, { email: "n@x.com", displayName: "N", role: "READER", passwordHash: "h" })).rejects.toThrow(/editor, accounting, moderator or admin/);
   });
 });
 
@@ -75,7 +75,7 @@ describe("moderation", () => {
   it("restricted users keep their library but can't comment; blocked users lose paid access", async () => {
     const admin = await user("a@x.com", "ADMIN"), r = await user("r@x.com"), other = await user("o@x.com", "ADMIN");
     await expect(setAccountStatus(admin.id, r.id, "RESTRICTED", "")).rejects.toThrow(/reason/);
-    await expect(setAccountStatus(admin.id, other.id, "BLOCKED", "x")).rejects.toThrow(/admin/);
+    await expect(setAccountStatus(admin.id, other.id, "BLOCKED", "x")).rejects.toThrow(/Admin accounts/);
     await setAccountStatus(admin.id, r.id, "RESTRICTED", "Spoilers");
     const base = { chapterNumber: 10, lockChapter: 5, authorUserId: null, editorUserId: null, ownsWholeBook: true, ownedSections: [] };
     expect(canReadChapter({ ...base, viewer: { id: r.id, role: "READER", status: "RESTRICTED" } }).allowed).toBe(true);

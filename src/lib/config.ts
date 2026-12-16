@@ -34,7 +34,8 @@ const schema = z.object({
   UPLOAD_DIR: z.string().default("./uploads"),
 
   // Business rules
-  GIFT_CARD_VALIDITY_DAYS: z.coerce.number().int().min(30).default(365),
+  /** Gift cards must last at least 3 years (legal minimum); lower values are raised to 3 years. */
+  GIFT_CARD_VALIDITY_DAYS: z.coerce.number().int().min(1).default(1095).transform((d) => Math.max(d, 1095)),
   /** Percentage of gross sales deducted (platform costs) before the author's royalty % is applied. */
   ROYALTY_COST_DEDUCTION_PERCENT: z.coerce.number().min(0).max(100).default(0),
 });

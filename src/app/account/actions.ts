@@ -10,6 +10,7 @@ import { config } from "@/lib/config";
 import { MIN_ACCOUNT_AGE, ageOn } from "@/lib/age";
 import { requestPasswordReset, resetPassword } from "@/lib/password-reset";
 import { DomainError } from "@/lib/errors";
+import { deleteOwnAccount } from "@/lib/moderation";
 import { flash, str, type FormState } from "@/lib/form";
 
 const email = z.string().trim().toLowerCase().email().max(254);
@@ -109,6 +110,23 @@ export async function updateProfile(_: FormState, form: FormData): Promise<FormS
   return { ok: "Profile saved." };
 }
 
+export async function deleteMyAccount(_: FormState, form: FormData): Promise<FormState> {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  if (!(await rateLimit(`delete-account:${user.id}`, 5, 3600))) return { error: "Too many attempts. Try again later." };
+  if (str(form, "confirm") !== "DELETE") return { error: "Type DELETE to confirm." };
+  if (!(await verifyPassword(String(form.get("password") ?? ""), user.passwordHash))) return { error: "Your password is wrong." };
+  try {
+    await deleteOwnAccount(user.id, { forfeitBalance: form.get("forfeit") === "on" });
+  } catch (e) {
+    if (e instanceof DomainError) return { error: e.message };
+    throw e;
+  }
+  await destroySession();
+  await flash("Your account has been deleted.");
+  redirect("/");
+}
+
 export async function changePassword(_: FormState, form: FormData): Promise<FormState> {
   const user = await currentUser();
   if (!user) redirect("/login");
@@ -127,6 +145,9 @@ export async function changePassword(_: FormState, form: FormData): Promise<Form
 export async function requestResetAction(_: FormState, form: FormData): Promise<FormState> {
   const e = email.safeParse(str(form, "email"));
   const done = { ok: "If an account exists for that email, we've sent a reset link. It's valid for 1 hour." };
+  if (config().NODE_ENV === "production" && !config().SMTP_HOST) {
+    return { error: "Password reset emails aren't set up on this site yet. Please contact InkLucus support, who can send you a reset link." };
+  }
   if (!e.success) return { error: "Enter a valid email address." };
   if (!(await rateLimit(`reset:${e.data}`, LIMITS.reset.limit, LIMITS.reset.window))) return done;
   await requestPasswordReset(e.data);

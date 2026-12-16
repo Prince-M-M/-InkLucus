@@ -17,6 +17,7 @@ function roleLinks(role: Role): [string, string][] {
   if (role === "AUTHOR") links.push(["/author", "Author studio"]);
   if (role === "EDITOR" || role === "ADMIN") links.push(["/editor", "Editor desk"]);
   if (role === "ADMIN") links.push(["/admin", "Admin"]);
+  if (role === "MODERATOR") links.push(["/admin", "Moderation"]);
   if (role === "ACCOUNTING" || role === "ADMIN") links.push(["/accounting", "Accounting"]);
   links.push(["/settings", "Settings"]);
   return links;
@@ -42,7 +43,7 @@ export function SiteHeader({ user }: { user: User }) {
         </form>
         <div className="ml-auto flex items-center gap-2 md:ml-0">
           {user ? (
-            <details className="group relative">
+            <details data-autoclose className="group relative">
               <summary className="flex cursor-pointer list-none items-center gap-2 rounded-full border border-stone-200 bg-surface py-1 pl-1 pr-3 text-sm shadow-sm transition hover:border-stone-300 dark:border-stone-700 [&::-webkit-details-marker]:hidden" aria-label="Account menu">
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-stone-900 text-xs font-semibold text-gold-300 dark:bg-gold-400 dark:text-stone-950">{initials}</span>
                 <span className="hidden max-w-[10rem] truncate font-medium sm:inline">{user.displayName}</span>
@@ -62,7 +63,7 @@ export function SiteHeader({ user }: { user: User }) {
               <Link href="/register" className="rounded-lg bg-stone-900 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-stone-800 dark:bg-gold-400 dark:text-stone-950">Sign up</Link>
             </>
           )}
-          <details className="relative lg:hidden">
+          <details data-autoclose className="relative lg:hidden">
             <summary className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-lg border border-stone-200 dark:border-stone-700 [&::-webkit-details-marker]:hidden" aria-label="Menu">
               <svg aria-hidden viewBox="0 0 20 20" className="h-5 w-5"><path fill="currentColor" d="M3 5h14v1.5H3V5Zm0 4.25h14v1.5H3v-1.5ZM3 13.5h14V15H3v-1.5Z" /></svg>
             </summary>

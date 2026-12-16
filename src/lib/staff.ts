@@ -2,7 +2,7 @@ import type { Role } from "@prisma/client";
 import { db } from "./db";
 import { DomainError } from "./errors";
 
-const STAFF: Role[] = ["EDITOR", "ACCOUNTING", "ADMIN"];
+const STAFF: Role[] = ["EDITOR", "ACCOUNTING", "ADMIN", "MODERATOR"];
 const EDITING: Role[] = ["EDITOR", "ADMIN"];
 
 async function requireAdmin(actorId: string) {
@@ -73,7 +73,7 @@ export async function reassignEditor(actorId: string, fromEditorId: string, toEd
 /** Admin creates a staff account directly (password hashed by the caller). */
 export async function createStaffAccount(actorId: string, data: { email: string; displayName: string; role: Role; passwordHash: string }) {
   await requireAdmin(actorId);
-  if (!STAFF.includes(data.role)) throw new DomainError("INVALID", "Choose editor, accounting or admin");
+  if (!STAFF.includes(data.role)) throw new DomainError("INVALID", "Choose editor, accounting, moderator or admin");
   const email = data.email.trim().toLowerCase();
   if (await db.user.findUnique({ where: { email } })) throw new DomainError("CONFLICT", "An account with that email already exists. Change its account type instead");
   return db.user.create({

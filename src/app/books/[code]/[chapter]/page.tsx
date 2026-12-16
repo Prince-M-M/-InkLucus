@@ -88,7 +88,7 @@ export default async function ChapterPage({ params }: Params) {
           )}
           <span className="min-w-0"><span className="block truncate font-display font-semibold">{book.title}</span>{book.penName && <span className="block truncate text-xs text-stone-500">{book.penName.name}</span>}</span>
         </Link>
-        <details className="relative">
+        <details data-autoclose className="relative">
           <summary className="cursor-pointer list-none rounded-lg border border-stone-200 px-3 py-1.5 text-xs font-medium dark:border-stone-700 [&::-webkit-details-marker]:hidden">{poetry ? "Poem" : "Chapter"} {number} of {book._count.chapters} ▾</summary>
           <ol className="shadow-book absolute right-0 z-30 mt-2 max-h-80 w-72 overflow-y-auto rounded-xl border border-stone-200 bg-surface py-2 dark:border-stone-700">
             {book.chapters.map((c) => (

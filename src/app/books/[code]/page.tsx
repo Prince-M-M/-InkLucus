@@ -13,6 +13,7 @@ import { Cover } from "@/components/Cover";
 import { Stars } from "@/components/Stars";
 import { OfflineDownload } from "@/components/OfflineDownload";
 import { Card, Field, Notice, Pill, btnCls, btnOutlineCls, inputCls } from "@/components/ui";
+import { STORE_APP_NOTICE, inStoreApp } from "@/lib/app-mode";
 import { buyAction, deleteReviewAction, reviewAction, toggleLikeAction, toggleWishlistAction } from "@/app/actions";
 
 // Never select the ISBN here: it is internal only.
@@ -51,15 +52,16 @@ export default async function BookPage({ params }: { params: Promise<{ code: str
     db.review.findMany({ where: { bookId: book.id }, orderBy: { createdAt: "desc" }, take: 50, include: { user: { select: { displayName: true } } } }),
     db.review.aggregate({ where: { bookId: book.id }, _avg: { rating: true }, _count: { _all: true } }),
     book.editionGroup ? db.book.findMany({ where: { editionGroup: book.editionGroup, status: "ON_SALE", id: { not: book.id } }, select: { code: true, language: true, title: true } }) : [],
-    db.mediaItem.groupBy({ by: ["kind"], where: { bookId: book.id }, _count: { _all: true } }),
+    db.mediaItem.findMany({ where: { bookId: book.id }, select: { kind: true, priceCents: true } }),
     user ? db.review.findUnique({ where: { userId_bookId: { userId: user.id, bookId: book.id } } }) : null,
   ]);
 
+  const app = await inStoreApp();
   const text = owned.filter((p) => p.format === "TEXT");
   const ownsAll = text.some((p) => p.sectionId === null);
   const ownedSections = new Set(text.map((p) => p.sectionId));
-  const hasAudio = media.some((m) => m.kind === "AUDIO") && book.audioPriceCents != null;
-  const hasVideo = media.some((m) => m.kind === "VIDEO") && book.videoPriceCents != null;
+  const hasAudio = media.some((m) => m.kind === "AUDIO") && (book.audioPriceCents != null || media.some((m) => m.kind === "AUDIO" && m.priceCents != null));
+  const hasVideo = media.some((m) => m.kind === "VIDEO") && (book.videoPriceCents != null || media.some((m) => m.kind === "VIDEO" && m.priceCents != null));
   const isAuthor = !!user && user.id === book.penName?.author.userId;
   const age = checkAge(book.ageRating, user);
   const ageOk = age.ok || isAuthor || user?.role === "ADMIN" || user?.id === book.editor?.userId;
@@ -210,6 +212,7 @@ export default async function BookPage({ params }: { params: Promise<{ code: str
             <div className="mt-4">
               {isAuthor ? <p className="text-sm text-stone-500">This is your book. You can read all of it for free.</p>
                 : ownsAll ? <p className="font-medium text-emerald-700 dark:text-emerald-400">You own this book, including future chapters.</p>
+                : app ? <p className="text-sm text-stone-500">{STORE_APP_NOTICE}</p>
                 : !user ? <p className="text-sm"><Link href={`/login?next=/books/${book.code}`} className="font-semibold underline">Log in</Link> to buy.</p>
                 : !ageOk ? null
                 : (
@@ -229,7 +232,7 @@ export default async function BookPage({ params }: { params: Promise<{ code: str
                   </div>
                 )}
             </div>
-            {user && <p className="mt-4 border-t border-stone-200 pt-4 text-xs text-stone-500 dark:border-stone-800">Purchases are paid from your wallet. <Link href="/dashboard?tab=wallet" className="font-semibold text-gold-700 underline dark:text-gold-400">Top up</Link></p>}
+            {user && !app && <p className="mt-4 border-t border-stone-200 pt-4 text-xs text-stone-500 dark:border-stone-800">Purchases are paid from your wallet. <Link href="/dashboard?tab=wallet" className="font-semibold text-gold-700 underline dark:text-gold-400">Top up</Link></p>}
           </section>
         </aside>
       </div>

@@ -19,6 +19,7 @@ export function enabledProviders(): PaymentProvider[] {
 export async function startTopUp(user: { id: string; email: string; role: string; status: string }, provider: PaymentProvider, amountCents: number): Promise<string> {
   if (user.role !== "READER" && user.role !== "AUTHOR") throw new DomainError("FORBIDDEN", "Only reader and author accounts have wallets");
   if (user.status === "BLOCKED") throw new DomainError("FORBIDDEN", "Your account is blocked");
+  if (user.status === "RESTRICTED" || user.status === "RESTRICTED_2") throw new DomainError("FORBIDDEN", "Restricted accounts can't add money to their wallet");
   if (!Number.isInteger(amountCents) || amountCents < MIN_TOP_UP_CENTS || amountCents > MAX_TOP_UP_CENTS) {
     throw new DomainError("INVALID_AMOUNT", `Top up between ${(MIN_TOP_UP_CENTS / 100).toFixed(2)} and ${(MAX_TOP_UP_CENTS / 100).toFixed(2)}`);
   }
