@@ -2,7 +2,7 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireEditor } from "@/lib/guards";
 import { listPool } from "@/lib/submissions";
-import { LANGUAGES } from "@/lib/catalog";
+import { languageNames } from "@/lib/languages";
 import { listGenres } from "@/lib/genres";
 import { ActionForm } from "@/components/ActionForm";
 import { Card, Field, Notice, StatusBadge, btnOutlineCls, inputCls } from "@/components/ui";
@@ -59,6 +59,7 @@ export default async function EditorDashboard({ searchParams }: { searchParams: 
 }
 
 async function Pool({ genre, language }: { genre?: string; language?: string }) {
+  const LANGUAGES = await languageNames();
   const books = await listPool({ genre, language });
   return (
     <div className="space-y-4">

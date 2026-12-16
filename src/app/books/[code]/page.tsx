@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { currentUser } from "@/lib/auth";
-import { LANGUAGES } from "@/lib/catalog";
+import { languageNames } from "@/lib/languages";
 import { AGE_LABEL, checkAge } from "@/lib/age";
 import { can } from "@/lib/rbac";
 import { readableChapters } from "@/lib/reading";
@@ -39,6 +39,7 @@ export async function generateMetadata({ params }: { params: Promise<{ code: str
 }
 
 export default async function BookPage({ params }: { params: Promise<{ code: string }> }) {
+  const LANGUAGES = await languageNames();
   const { code } = await params;
   const user = await currentUser();
   const book = await load(code);

@@ -1,7 +1,8 @@
-import { LANGUAGES } from "@/lib/catalog";
+import { languageNames } from "@/lib/languages";
 import { btnCls, inputCls } from "./ui";
 
-export function SearchBar({ q, genre, language, genres }: { q?: string; genre?: string; language?: string; genres: string[] }) {
+export async function SearchBar({ q, genre, language, genres }: { q?: string; genre?: string; language?: string; genres: string[] }) {
+  const LANGUAGES = await languageNames();
   const select = `${inputCls} sm:w-44`;
   return (
     <form action="/browse" role="search" className="flex flex-col gap-2 sm:flex-row">

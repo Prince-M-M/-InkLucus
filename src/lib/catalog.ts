@@ -7,6 +7,7 @@ export const bookCardSelect = {
   penName: { select: { name: true, slug: true } },
 } satisfies Prisma.BookSelect;
 
+/** Starting languages (seeded into the database; admins manage the live list in Admin → Languages). */
 export const LANGUAGES: Record<string, string> = { en: "English", sn: "Shona", nd: "Ndebele" };
 /** Default genres (seeded into the database; admins manage the live list in Admin → Genres). */
 export const GENRES = ["Fantasy", "Romance", "Thriller", "Mystery", "Drama", "Poetry", "Action", "Sci-Fi", "Horror"];
@@ -73,11 +74,12 @@ export async function featuredInLanguage(language: string, take = 12) {
   return db.book.findMany({ where: { status: "ON_SALE", language }, orderBy: { publishedAt: "desc" }, take, select: bookCardSelect });
 }
 
-/** Languages that have at least one on-sale book, in LANGUAGES order. */
+/** Languages that have at least one on-sale book, in the admin's order. */
 export async function activeLanguages() {
   const rows = await db.book.groupBy({ by: ["language"], where: { status: "ON_SALE" }, _count: { _all: true } });
   const present = new Map(rows.map((r) => [r.language, r._count._all]));
-  return Object.keys(LANGUAGES).filter((l) => present.has(l)).map((l) => ({ code: l, name: LANGUAGES[l], count: present.get(l)! }));
+  const { listLanguages } = await import("./languages");
+  return (await listLanguages()).filter((l) => present.has(l.code)).map((l) => ({ code: l.code, name: l.name, count: present.get(l.code)! }));
 }
 
 /** Book counts per genre, for the genre tiles. */

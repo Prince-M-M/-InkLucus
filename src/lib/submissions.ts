@@ -7,6 +7,7 @@ import { promoteToAuthor } from "./authors";
 import { countWords, MAX_CHAPTER_CHARS, type ParsedChapter } from "./manuscript";
 import { saveAuthorDetails, validatePersonal, type PersonalDetails } from "./author-details";
 import { validateGenres } from "./genres";
+import { languageCodes } from "./languages";
 
 export const NEW_BOOK_WINDOW_DAYS = 40;
 export const MAX_SUBMISSION_CHAPTERS = 30;
@@ -61,6 +62,7 @@ export async function submitBook(userId: string, data: SubmissionInput) {
     throw new DomainError("INVALID", "Estimated size should be a number of words, e.g. 80000");
   }
   const genres = await validateGenres(data.genres);
+  if (!(await languageCodes()).includes(data.language)) throw new DomainError("INVALID", "Choose one of the listed languages");
   if (data.personal) await saveAuthorDetails(userId, data.personal);
   return db.book.create({
     data: {

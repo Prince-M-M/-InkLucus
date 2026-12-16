@@ -8,6 +8,7 @@ import { changeRole, createStaffAccount, reassignEditor } from "@/lib/staff";
 import { clearFlags, deleteAccount, resolveAppeal, setAccountStatus } from "@/lib/moderation";
 import { proposeSlot, reviewSlot } from "@/lib/homepage";
 import { addGenre, removeGenre } from "@/lib/genres";
+import { addLanguage, removeLanguage, renameLanguage } from "@/lib/languages";
 import { createEvent, deleteEvent, proposeEventBook, reviewEventBook, updateEvent, type EventInput } from "@/lib/events";
 import { createResetLinkFor } from "@/lib/password-reset";
 import { DomainError } from "@/lib/errors";
@@ -125,6 +126,21 @@ export async function removeSocialLinkAction(form: FormData) {
 export async function addGenreAction(_: FormState, form: FormData): Promise<FormState> {
   const actor = await requireAdminArea();
   return runAction(() => addGenre(actor.id, str(form, "name")), "Genre added.", "/admin");
+}
+
+export async function addLanguageAction(_: FormState, form: FormData): Promise<FormState> {
+  const actor = await requireAdminArea();
+  return runAction(() => addLanguage(actor.id, str(form, "code"), str(form, "name")), "Language added.", "/admin?tab=languages");
+}
+
+export async function renameLanguageAction(_: FormState, form: FormData): Promise<FormState> {
+  const actor = await requireAdminArea();
+  return runAction(() => renameLanguage(actor.id, str(form, "id"), str(form, "name")), "Language renamed.", "/admin?tab=languages");
+}
+
+export async function removeLanguageAction(_: FormState, form: FormData): Promise<FormState> {
+  const actor = await requireAdminArea();
+  return runAction(() => removeLanguage(actor.id, str(form, "id")), "Language removed.", "/admin?tab=languages");
 }
 
 export async function removeGenreAction(form: FormData) {

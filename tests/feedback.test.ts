@@ -8,6 +8,8 @@ import { mediaAccess } from "@/lib/reading";
 import { approveBankDetails, submitBankDetails, unlockBankDetails } from "@/lib/bank";
 import { deleteBook, deleteChapter, transferAuthor, transferPenName } from "@/lib/editorial";
 import { addGenre, removeGenre, validateGenres } from "@/lib/genres";
+import { addLanguage, languageCodes, removeLanguage, renameLanguage } from "@/lib/languages";
+import { submitBook } from "@/lib/submissions";
 import { activeEventsFor, createEvent, proposeEventBook, qualifies, reviewEventBook } from "@/lib/events";
 import { royaltyCostPercent, setRoyaltyCostPercent } from "@/lib/settings";
 import { lastCompletedPeriod, monthPeriod, royaltyFor } from "@/lib/royalties";
@@ -204,6 +206,26 @@ describe("genres", () => {
     const { book } = await makeBook({ genres: ["Afrofuturism", "Fantasy"] });
     expect(await removeGenre(admin.id, g.id)).toBe(1);
     expect((await db.book.findUniqueOrThrow({ where: { id: book.id } })).genres).toEqual(["Fantasy"]);
+  });
+});
+
+describe("languages", () => {
+  it("admins add languages; books can then use them; a language in use can't be removed", async () => {
+    const admin = await makeUser("ADMIN"), r = await makeUser();
+    expect(await languageCodes()).toEqual(expect.arrayContaining(["en", "sn", "nd"]));
+    await expect(addLanguage(r.id, "zu", "isiZulu")).rejects.toThrow();
+    await expect(addLanguage(admin.id, "Zulu", "isiZulu")).rejects.toThrow(/code/);
+    await expect(addLanguage(admin.id, "en", "Inglish")).rejects.toThrow(/already exists/);
+    const zu = await addLanguage(admin.id, " ZU ", "Zulu");
+    expect(zu.code).toBe("zu");
+    await renameLanguage(admin.id, zu.id, "isiZulu");
+    const book = { title: "Inkosi", synopsis: "A story about a king and his three daughters.", genres: ["Drama"], ageRating: "ALL" as const, estimatedWords: 5000, chapters: [{ title: "One", content: "Kwasukasukela." }] };
+    await expect(submitBook(r.id, { ...book, language: "xx" })).rejects.toThrow(/listed languages/);
+    await submitBook(r.id, { ...book, language: "zu" });
+    await expect(removeLanguage(admin.id, zu.id)).rejects.toThrow(/1 book uses isiZulu/);
+    await db.book.updateMany({ where: { language: "zu" }, data: { language: "en" } });
+    await removeLanguage(admin.id, zu.id);
+    expect(await languageCodes()).not.toContain("zu");
   });
 });
 

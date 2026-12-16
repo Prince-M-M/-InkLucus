@@ -11,6 +11,7 @@ import { MIN_ACCOUNT_AGE, ageOn } from "@/lib/age";
 import { requestPasswordReset, resetPassword } from "@/lib/password-reset";
 import { DomainError } from "@/lib/errors";
 import { deleteOwnAccount } from "@/lib/moderation";
+import { languageCodes } from "@/lib/languages";
 import { flash, str, type FormState } from "@/lib/form";
 
 const email = z.string().trim().toLowerCase().email().max(254);
@@ -96,13 +97,14 @@ export async function updateProfile(_: FormState, form: FormData): Promise<FormS
   if (user.editorProfile) {
     const phone = str(form, "contactPhone").slice(0, 40);
     const contact = email.safeParse(str(form, "contactEmail"));
+    const known = await languageCodes();
     await db.editorProfile.update({
       where: { id: user.editorProfile.id },
       data: {
         contactPhone: phone || null,
         ...(contact.success ? { contactEmail: contact.data } : {}),
         genres: form.getAll("genres").map(String).slice(0, 10),
-        languages: form.getAll("languages").map(String).slice(0, 10),
+        languages: form.getAll("languages").map(String).filter((l) => known.includes(l)).slice(0, 20),
       },
     });
   }

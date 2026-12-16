@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { salesStats } from "@/lib/stats";
 import { AGE_LABEL } from "@/lib/age";
-import { LANGUAGES } from "@/lib/catalog";
+import { languageNames } from "@/lib/languages";
 import { formatCents } from "@/lib/money";
 import { BreakdownTable, StatTile } from "./StatTile";
 import { Stars } from "./Stars";
@@ -9,7 +9,8 @@ import { Card } from "./ui";
 
 type S = Awaited<ReturnType<typeof salesStats>>;
 
-export function SalesStatsView({ s }: { s: S }) {
+export async function SalesStatsView({ s }: { s: S }) {
+  const LANGUAGES = await languageNames();
   const rows = (list: S["byGenre"], label?: (k: string) => string) => list.map((r) => ({ key: label ? label(r.key) : r.key, value: r.cents, extra: `${r.copies} copies` }));
   const ReviewList = ({ list }: { list: S["bestReviewed"] }) => list.length === 0 ? <p className="text-sm text-stone-500">No reviews yet.</p> : (
     <ul className="space-y-1 text-sm">{list.map((b) => <li key={b.code}><Stars value={b.avgRating ?? 0} /> {(b.avgRating ?? 0).toFixed(1)} <Link href={`/books/${b.code}`} className="underline">{b.title}</Link> <span className="text-stone-500">({b.reviewCount})</span></li>)}</ul>

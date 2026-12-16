@@ -43,7 +43,7 @@ async function main() {
   const db = new PrismaClient();
   try {
     if (cmd === "list") {
-      const staff = await db.user.findMany({ where: { role: { in: ["ADMIN", "EDITOR", "ACCOUNTING"] } }, orderBy: [{ role: "asc" }, { email: "asc" }] });
+      const staff = await db.user.findMany({ where: { role: { in: ["ADMIN", "MODERATOR", "EDITOR", "ACCOUNTING"] } }, orderBy: [{ role: "asc" }, { email: "asc" }] });
       const counts = await db.user.groupBy({ by: ["role"], _count: { _all: true } });
       console.log("\nStaff accounts:");
       if (staff.length === 0) console.log("  (none yet: create one with create-admin)");

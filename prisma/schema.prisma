@@ -126,6 +126,16 @@ model Genre {
   createdAt DateTime @default(now())
 }
 
+/// Book languages. Admins add more in Admin → Languages.
+model Language {
+  id        String   @id @default(cuid())
+  /// ISO 639 code stored on books, e.g. "en", "sn", "zu".
+  code      String   @unique
+  name      String
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+}
+
 model PasswordResetToken {
   id        String    @id @default(cuid())
   userId    String

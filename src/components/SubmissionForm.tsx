@@ -2,13 +2,14 @@ import { ActionForm } from "./ActionForm";
 import { FormattedTextarea } from "./FormattedTextarea";
 import { Field, inputCls } from "./ui";
 import { submitBookAction } from "@/app/author/actions";
-import { LANGUAGES } from "@/lib/catalog";
+import { languageNames } from "@/lib/languages";
 import { ID_TYPES } from "@/lib/author-details";
 import { MAX_GENRES_PER_BOOK } from "@/lib/genres";
 
 type Details = { legalName: string; dateOfBirth: Date; nationality: string; idType: string; idNumber: string; address: string; phone: string } | null;
 
-export function SubmissionForm({ penNames, showReferral, genres, details }: { penNames?: { id: string; name: string }[]; showReferral: boolean; genres: string[]; details: Details }) {
+export async function SubmissionForm({ penNames, showReferral, genres, details }: { penNames?: { id: string; name: string }[]; showReferral: boolean; genres: string[]; details: Details }) {
+  const LANGUAGES = await languageNames();
   return (
     <ActionForm action={submitBookAction} submitLabel="Submit book" className="flex flex-col gap-4">
       <fieldset className="space-y-4 rounded-xl border border-stone-200 p-4 dark:border-stone-800">

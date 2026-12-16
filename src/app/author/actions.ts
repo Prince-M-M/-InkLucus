@@ -7,7 +7,6 @@ import { can } from "@/lib/rbac";
 import { addChapter, submitBook } from "@/lib/submissions";
 import { parseManuscript } from "@/lib/manuscript";
 import { DomainError } from "@/lib/errors";
-import { LANGUAGES } from "@/lib/catalog";
 import { MAX_GENRES_PER_BOOK } from "@/lib/genres";
 import { updateChapter } from "@/lib/editorial";
 import { submitBankDetails } from "@/lib/bank";
@@ -18,7 +17,7 @@ import { list, optStr, runAction, str, type FormState } from "@/lib/form";
 const submission = z.object({
   title: z.string().min(1, "Title is required").max(150),
   synopsis: z.string().min(20, "Synopsis should be at least 20 characters").max(3000),
-  language: z.enum(Object.keys(LANGUAGES) as [string, ...string[]]),
+  language: z.string().min(1, "Choose a language"),
   genres: z.array(z.string()).min(1, "Pick at least one genre").max(MAX_GENRES_PER_BOOK, `Pick up to ${MAX_GENRES_PER_BOOK} genres`),
   estimatedWords: z.coerce.number({ message: "Enter the estimated size in words" }).int().min(100, "Estimated size should be at least 100 words"),
   ageRating: z.enum(["ALL", "TEEN_13", "MATURE_16", "ADULT_18"]),

@@ -46,7 +46,7 @@ Other features:
 - The site installs as an app on phones (PWA), and readers can save chapters for offline reading.
 - The home page has a **splash** of three books chosen by admins each period, curated shelves (Editor's Picks, Popular, Best Selling), a **featured-by-language** section with a tab per language, new books and genre tiles. Until admins approve a fortnight's lists, the shelves fill themselves from the newest, most-read and best-selling books.
 - **Event features** (holidays, competitions): admins create an event with dates and who can see it (minimum account age, minimum purchases); editors submit their books; the shelf appears on the home page only while the event runs.
-- **Genres** are managed by admins (**Admin → Genres**). A book can have up to 5.
+- **Genres** and **languages** are managed by admins (**Admin → Genres**, **Admin → Languages**). A book can have up to 5 genres.
 - Paid audio and video stream through the server: the storage link is never shown, and the player has no download button.
 - The chapter reader uses book typography: a drop cap, italics, centred scene breaks (`***`), and stanzas kept for poetry.
 - Editors can correct a published book's title, synopsis, genres, age rating, language and prices at any time.
@@ -196,6 +196,8 @@ GitHub Actions (`.github/workflows/ci.yml`) runs lint, typecheck, both test suit
 ---
 
 ## Put it online: VPS + domain
+
+> **Already installed and updating, or creating the first accounts?** Follow the step-by-step [launch guide](docs/LAUNCH_GUIDE.md).
 
 This guide uses **Ubuntu 24.04** on any VPS provider (Hetzner, DigitalOcean, Vultr, Linode, Contabo, AWS Lightsail…). You'll end up with `https://yourdomain.com`, with HTTPS certificates that renew automatically.
 

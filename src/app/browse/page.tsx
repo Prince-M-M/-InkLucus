@@ -3,12 +3,14 @@ import type { Metadata } from "next";
 import { BookGrid } from "@/components/BookCard";
 import { SearchBar } from "@/components/SearchBar";
 import { PageHeader } from "@/components/ui";
-import { LANGUAGES, searchBooks } from "@/lib/catalog";
+import { searchBooks } from "@/lib/catalog";
+import { languageNames } from "@/lib/languages";
 import { listGenres } from "@/lib/genres";
 
 export const metadata: Metadata = { title: "Browse books" };
 
 export default async function Browse({ searchParams }: { searchParams: Promise<{ q?: string; genre?: string; language?: string }> }) {
+  const LANGUAGES = await languageNames();
   const f = await searchParams;
   const [books, genres] = await Promise.all([searchBooks(f), listGenres()]);
   const chip = (active: boolean) => `rounded-full px-3.5 py-1.5 text-sm font-medium ring-1 transition ${active ? "bg-stone-900 text-white ring-stone-900 dark:bg-gold-400 dark:text-stone-950 dark:ring-gold-400" : "bg-surface text-stone-700 ring-stone-200 hover:ring-stone-400 dark:text-stone-200 dark:ring-stone-700"}`;

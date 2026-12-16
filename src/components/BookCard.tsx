@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LANGUAGES } from "@/lib/catalog";
+import { languageNames } from "@/lib/languages";
 import { AGE_LABEL } from "@/lib/age";
 import type { AgeRating } from "@prisma/client";
 
@@ -25,7 +25,8 @@ export function TypeCover({ title, author }: { title: string; author?: string })
   );
 }
 
-export function BookCard({ book, size = "md" }: { book: CardBook; size?: "md" | "lg" }) {
+export async function BookCard({ book, size = "md" }: { book: CardBook; size?: "md" | "lg" }) {
+  const LANGUAGES = await languageNames();
   const width = size === "lg" ? "w-44 sm:w-48" : "w-36 sm:w-40";
   return (
     <Link href={`/books/${book.code}`} className={`group block shrink-0 ${width}`}>

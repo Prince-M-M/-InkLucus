@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/guards";
-import { LANGUAGES } from "@/lib/catalog";
+import { languageNames } from "@/lib/languages";
 import { listGenres } from "@/lib/genres";
 import { ActionForm } from "@/components/ActionForm";
 import { Card, Field, btnOutlineCls, inputCls } from "@/components/ui";
@@ -9,6 +9,7 @@ import { changePassword, deleteMyAccount, logoutEverywhere, updateProfile } from
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function Settings() {
+  const LANGUAGES = await languageNames();
   const user = await requireUser();
   const ed = user.editorProfile;
   return (

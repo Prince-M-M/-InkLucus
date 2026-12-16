@@ -97,3 +97,19 @@ test("admins can't demote a reader who holds wallet money", async ({ page }) => 
   await page.getByRole("button", { name: "Change type" }).click();
   await expect(page.getByText(/still has wallet funds/)).toBeVisible();
 });
+
+test("admin adds a language that authors can then choose", async ({ browser }) => {
+  const admin = await browser.newPage();
+  await login(admin, "admin@example.com");
+  await admin.goto("/admin?tab=languages");
+  await admin.getByLabel("Code").fill("sw");
+  await admin.getByLabel("Name", { exact: false }).first().fill("Kiswahili");
+  await admin.getByRole("button", { name: "Add language" }).click();
+  await toast(admin, "Language added.");
+  await expect(admin.locator('input[value="Kiswahili"]')).toBeVisible();
+
+  const writer = await browser.newPage();
+  await register(writer);
+  await writer.goto("/become-an-author");
+  await expect(writer.getByLabel("Language").locator("option", { hasText: "Kiswahili" })).toHaveCount(1);
+});

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireEditor } from "@/lib/guards";
-import { LANGUAGES } from "@/lib/catalog";
+import { languageNames } from "@/lib/languages";
 import { MAX_GENRES_PER_BOOK, listGenres } from "@/lib/genres";
 import { formatCents } from "@/lib/money";
 import { ActionForm } from "@/components/ActionForm";
@@ -14,6 +14,7 @@ import { Cover } from "@/components/Cover";
 const AGE: Record<string, string> = { ALL: "All ages", TEEN_13: "13+", MATURE_16: "16+", ADULT_18: "18+" };
 
 export default async function EditorBook({ params }: { params: Promise<{ id: string }> }) {
+  const LANGUAGES = await languageNames();
   const { id } = await params;
   const { user, editor } = await requireEditor();
   const book = await db.book.findUnique({

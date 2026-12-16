@@ -4,10 +4,10 @@ import { db } from "@/lib/db";
 import { requireAdminArea } from "@/lib/guards";
 import { STATUS_LABEL, attentionList, flaggedAccounts } from "@/lib/moderation";
 import { LIST_LABELS, MAX_APPROVED, schedulablePeriods } from "@/lib/homepage";
-import { LANGUAGES } from "@/lib/catalog";
+import { languageNames } from "@/lib/languages";
 import { ActionForm } from "@/components/ActionForm";
 import { Card, Field, Notice, ACCOUNT_STATUS_STYLE, btnOutlineCls, inputCls } from "@/components/ui";
-import { addEventBookAction, addGenreAction, addSocialLinkAction, adminProposeAction, createStaffAction, deleteEventAction, reassignEditorAction, removeGenreAction, removeSocialLinkAction, resolveAppealAction, reviewEventBookAction, reviewSlotAction, saveEventAction } from "./actions";
+import { addEventBookAction, addGenreAction, addLanguageAction, renameLanguageAction, removeLanguageAction, addSocialLinkAction, adminProposeAction, createStaffAction, deleteEventAction, reassignEditorAction, removeGenreAction, removeSocialLinkAction, resolveAppealAction, reviewEventBookAction, reviewSlotAction, saveEventAction } from "./actions";
 import { MAX_GENRES_PER_BOOK } from "@/lib/genres";
 import { editorPerformance, salesStats } from "@/lib/stats";
 import { reportPeriod, REPORT_PERIODS } from "@/lib/periods";
@@ -15,7 +15,7 @@ import { formatCents } from "@/lib/money";
 import { PLATFORMS } from "@/lib/social";
 import { SalesStatsView } from "@/components/SalesStatsView";
 
-const TABS = [["overview", "Overview"], ["stats", "Statistics"], ["users", "Accounts"], ["moderation", "Moderation"], ["homepage", "Homepage"], ["events", "Event features"], ["genres", "Genres"], ["community", "Community links"]] as const;
+const TABS = [["overview", "Overview"], ["stats", "Statistics"], ["users", "Accounts"], ["moderation", "Moderation"], ["homepage", "Homepage"], ["events", "Event features"], ["genres", "Genres"], ["languages", "Languages"], ["community", "Community links"]] as const;
 type Tab = (typeof TABS)[number][0];
 /** Moderators have no access to finance. */
 const ADMIN_ONLY_TABS: Tab[] = ["stats"];
@@ -49,6 +49,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       {tab === "stats" && isAdmin && <AdminStats period={sp.range} />}
       {tab === "events" && <Events />}
       {tab === "genres" && <Genres />}
+      {tab === "languages" && <Languages />}
       {tab === "community" && <Community />}
     </div>
   );
@@ -195,6 +196,7 @@ async function Moderation({ attention }: { attention: Awaited<ReturnType<typeof 
 }
 
 async function Homepage({ period }: { period?: string }) {
+  const LANGUAGES = await languageNames();
   const periods = schedulablePeriods();
   const active = periods.find((p) => p.start.toISOString() === period) ?? periods[0];
   const slots = await db.homepageSlot.findMany({
@@ -357,6 +359,41 @@ async function Events() {
           </Card>
         );
       })}
+    </div>
+  );
+}
+
+async function Languages() {
+  const [langs, used] = await Promise.all([
+    db.language.findMany({ orderBy: [{ position: "asc" }, { name: "asc" }] }),
+    db.book.groupBy({ by: ["language"], where: { status: { not: "DELETED" } }, _count: { _all: true } }),
+  ]);
+  const counts = new Map(used.map((u) => [u.language, u._count._all]));
+  return (
+    <div className="space-y-6">
+      <p className="text-sm text-stone-500">Languages authors can write in, readers can filter by, and the home page features. A language can be removed only while no book uses it.</p>
+      <Card title="Add a language">
+        <ActionForm action={addLanguageAction} submitLabel="Add language" className="grid gap-2 sm:grid-cols-[8rem_1fr_auto] sm:items-end">
+          <Field label="Code" hint="2–3 letters"><input name="code" required minLength={2} maxLength={3} placeholder="zu" autoComplete="off" className={`${inputCls} lowercase`} /></Field>
+          <Field label="Name" hint="As readers will see it"><input name="name" required maxLength={40} placeholder="isiZulu" className={inputCls} /></Field>
+        </ActionForm>
+        <p className="mt-2 text-xs text-stone-500">Codes follow ISO 639 (e.g. zu Zulu, xh Xhosa, ve Venda, ts Tsonga, tn Tswana, ny Chichewa, sw Swahili, fr French, pt Portuguese). The code is stored on books and can&apos;t be changed later; the name can.</p>
+      </Card>
+      <Card title={`Languages (${langs.length})`}>
+        <ul className="divide-y divide-stone-200 text-sm dark:divide-stone-800">{langs.map((l) => (
+          <li key={l.id} className="flex flex-wrap items-end justify-between gap-3 py-3">
+            <ActionForm action={renameLanguageAction} submitLabel="Rename" className="flex items-end gap-2">
+              <input type="hidden" name="id" value={l.id} />
+              <Field label={`${l.code} · ${counts.get(l.code) ?? 0} books`}><input name="name" defaultValue={l.name} required maxLength={40} className={inputCls} /></Field>
+            </ActionForm>
+            {!counts.get(l.code) && (
+              <ActionForm action={removeLanguageAction} submitLabel="Remove" className="flex items-end">
+                <input type="hidden" name="id" value={l.id} />
+              </ActionForm>
+            )}
+          </li>
+        ))}</ul>
+      </Card>
     </div>
   );
 }
