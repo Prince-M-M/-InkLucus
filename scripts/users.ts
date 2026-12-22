@@ -29,13 +29,19 @@ async function askHidden(prompt: string): Promise<string> {
 }
 
 async function newPassword(): Promise<string> {
-  const p1 = await askHidden("New password (min 10 characters): ");
-  if (p1.length < 10 || Buffer.byteLength(p1) > 72) throw new Error("Password must be 10–72 characters. Nothing was changed.");
-  if (!process.env.NEW_PASSWORD) {
+  // Three tries, so a typo in the hidden prompt doesn't mean starting over.
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const p1 = await askHidden("New password (min 10 characters): ");
+    if (p1.length < 10 || Buffer.byteLength(p1) > 72) {
+      console.log("Password must be 10–72 characters. Try again.");
+      continue;
+    }
+    if (process.env.NEW_PASSWORD) return bcrypt.hash(p1, 12);
     const p2 = await askHidden("Type it again: ");
-    if (p1 !== p2) throw new Error("The two passwords don't match. Nothing was changed.");
+    if (p1 === p2) return bcrypt.hash(p1, 12);
+    console.log("The two passwords don't match. Try again.");
   }
-  return bcrypt.hash(p1, 12);
+  throw new Error("No password set after 3 tries. Nothing was changed.");
 }
 
 async function main() {

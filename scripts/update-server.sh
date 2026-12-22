@@ -88,7 +88,8 @@ read -rp "Your admin email (press Enter to skip): " ADMIN_EMAIL </dev/tty
 if [ -n "$ADMIN_EMAIL" ]; then
   read -rp "Your name: " ADMIN_NAME </dev/tty
   echo "Choose the password you will log in with (it is not shown while you type)."
-  docker compose exec app node scripts/users.cjs create-admin --email "$ADMIN_EMAIL" --name "${ADMIN_NAME:-Admin}" </dev/tty
+  docker compose exec app node scripts/users.cjs create-admin --email "$ADMIN_EMAIL" --name "${ADMIN_NAME:-Admin}" </dev/tty \
+    || warn "Admin not created. Run later:  docker compose exec app node scripts/users.cjs create-admin --email $ADMIN_EMAIL --name \"${ADMIN_NAME:-Admin}\""
 fi
 
 bold "4/5 Importing books from content/books"
