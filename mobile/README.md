@@ -30,6 +30,7 @@ Apple In-App Purchase and Google Play Billing; that is a separate project.
 ## Test the Android app on your phone (no installs needed)
 
 1. Push to GitHub (already done for you). The **Android app** workflow runs automatically.
+   (If GitHub Actions is unavailable, use [Build the Android app on your own Windows computer](#build-the-android-app-on-your-own-windows-computer-no-github-actions-needed) instead.)
 2. On GitHub: **Actions → Android app → the latest run → Artifacts → inklucus-debug-apk**. Download it
    and unzip it on your phone.
 3. Open `app-debug.apk` and allow "Install unknown apps" when Android asks.
@@ -57,6 +58,51 @@ One-off costs: a Google Play developer account (US$25, once).
    ask for deletion) and a privacy policy link (`https://inklucus.com/privacy` if you add one).
 6. **Testing → Closed testing** (or **Production**) → **Create release** → upload the `.aab`.
    Turn on Play App Signing when asked.
+
+## Build the Android app on your own Windows computer (no GitHub Actions needed)
+
+Use this when GitHub Actions isn't available. It is Google's own tool and everything, including the
+signing key, stays on your computer. You need Windows 10/11 with 8 GB RAM and about 10 GB free.
+
+**One-off installs**
+
+1. **Node.js:** https://nodejs.org → download the **LTS** version → install with the defaults.
+2. **Android Studio:** https://developer.android.com/studio → install with the defaults. Open it once
+   and let the setup wizard download the Android SDK (choose **Standard**).
+
+**Get the code and prepare it** (repeat whenever the app shell changes)
+
+1. On https://github.com/Prince-M-M/-InkLucus click **Code → Download ZIP** and unzip it, e.g. to
+   `C:\InkLucus`.
+2. Open the `mobile` folder inside it, click the address bar, type `cmd` and press Enter. In the black
+   window run:
+   ```
+   npm ci
+   npx cap sync android
+   ```
+3. Android Studio → **Open** → choose the `mobile\android` folder. Wait until the bottom bar stops
+   ("Gradle sync finished"); the first time this downloads a lot and can take 10–20 minutes.
+
+**Test on your phone (optional)**
+
+Turn on **Developer options → USB debugging** on the phone, connect it with a cable, pick it at the top
+of Android Studio and press the green ▶ button.
+
+**Make the file for Google Play**
+
+1. **Build → Generate Signed App Bundle or APK… → Android App Bundle → Next.**
+2. The first time, click **Create new…** under *Key store path*:
+   - save it as e.g. `C:\InkLucus-keys\inklucus-upload.jks` (**not** inside the code folder);
+   - choose a password, alias `inklucus`, validity 25 years, and your name and country;
+   - **back up this file and both passwords** (e.g. a USB stick and a password manager). You need the
+     same key for every future update.
+3. Choose **release** → **Create**. When it finishes, click **locate**: the file is
+   `mobile\android\app\release\app-release.aab`. Upload that to Play Console.
+
+**Every later update:** open `mobile\android\gradle.properties`, add 1 to `inklucusVersionCode`
+(and change `inklucusVersionName`, e.g. to 1.1), then repeat **Make the file for Google Play** with
+the same key. Remember most updates don't need this at all: changes to the website reach the app
+immediately.
 
 ## Publish on the App Store (iPhone and iPad)
 
