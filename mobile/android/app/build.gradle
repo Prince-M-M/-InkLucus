@@ -9,8 +9,8 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Raise inklucusVersionCode in android/gradle.properties before every Google Play upload
         // (CI builds pass VERSION_CODE instead).
-        versionCode (System.getenv("VERSION_CODE") ?: project.findProperty("inklucusVersionCode") ?: "1").toString().toInteger()
-        versionName (System.getenv("VERSION_NAME") ?: project.findProperty("inklucusVersionName") ?: "1.0").toString()
+        versionCode = (System.getenv("VERSION_CODE") ?: project.findProperty("inklucusVersionCode") ?: "1").toString().toInteger()
+        versionName = (System.getenv("VERSION_NAME") ?: project.findProperty("inklucusVersionName") ?: "1.0").toString()
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
