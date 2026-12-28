@@ -90,6 +90,9 @@ of Android Studio and press the green ▶ button.
 
 **Make the file for Google Play**
 
+The Android app ID is `za.android.InkLucus` (set in `android/app/build.gradle`), matching the app registered
+in Play Console. Play rejects an upload whose ID differs, and the ID can never change after the first upload.
+
 1. **Build → Generate Signed App Bundle or APK… → Android App Bundle → Next.**
 2. The first time, click **Create new…** under *Key store path*:
    - save it as e.g. `C:\InkLucus-keys\inklucus-upload.jks` (**not** inside the code folder);

@@ -4,7 +4,7 @@ android {
     namespace = "com.inklucus.app"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.inklucus.app"
+        applicationId "za.android.InkLucus"  // must match the app registered in Google Play Console
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Raise inklucusVersionCode in android/gradle.properties before every Google Play upload
